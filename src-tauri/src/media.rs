@@ -184,6 +184,7 @@ pub fn now_playing_clear(app: tauri::AppHandle) {
 #[cfg(target_os = "macos")]
 mod imp {
     use std::cell::RefCell;
+    use std::collections::HashMap;
     use std::sync::Mutex;
 
     use block2::RcBlock;
@@ -204,6 +205,10 @@ mod imp {
     // 注册发生在主线程，所以用主线程 TLS 持有（`Retained<AnyObject>` 不是 `Sync`）。
     thread_local! {
         static TOKENS: RefCell<Vec<Retained<AnyObject>>> = const { RefCell::new(Vec::new()) };
+        /// 按 URL 缓存已构建的 MPMediaItemArtwork。播放 / 暂停 / seek 都会重设
+        /// nowPlayingInfo，每次再同步下载一遍封面会卡主线程。
+        static ARTWORK_CACHE: RefCell<HashMap<String, Retained<AnyObject>>> =
+            RefCell::new(HashMap::new());
     }
 
     /// 最近一次推给系统的曲目，进度更新时在它的基础上改 elapsed。
@@ -319,10 +324,9 @@ mod imp {
             if let Ok(mut last) = LAST_COMMAND.lock() {
                 *last = action.to_string();
             }
-            // 测试播放器优先：它吃掉这条命令时就不再转发，免得软件里的播放器跟着动。
-            if !crate::audio_test::on_media_command(action, &app, None) {
-                let _ = app.emit(MEDIA_COMMAND_EVENT, json!({ "action": action }));
-            }
+            // 前端是唯一编排者：控制中心、托盘、UI 三个入口汇到同一组函数，
+            // 切歌 / 暂停 / seek 才会和队列、歌词、播放历史上报保持一致。
+            let _ = app.emit(MEDIA_COMMAND_EVENT, json!({ "action": action }));
             0 // MPRemoteCommandHandlerStatusSuccess
         });
         attach(command, &handler, action);
@@ -339,13 +343,10 @@ mod imp {
             if let Ok(mut last) = LAST_COMMAND.lock() {
                 *last = "seek".to_string();
             }
-            // 测试播放期间由 Rust 自己 seek（真的跳到目标位置）。
-            if !crate::audio_test::on_media_command("seek", &app, Some(position)) {
-                let _ = app.emit(
-                    MEDIA_COMMAND_EVENT,
-                    json!({ "action": "seek", "position": position }),
-                );
-            }
+            let _ = app.emit(
+                MEDIA_COMMAND_EVENT,
+                json!({ "action": "seek", "position": position }),
+            );
             0
         });
         attach(command, &handler, "seek");
@@ -482,6 +483,9 @@ mod imp {
     /// 走 URL 而不是「我们下载 + initWithData:」，是因为前者是 WebKit 和 souvlaki 都在用的
     /// 路径：图片的解码与格式细节交给 AppKit，系统那边也是它认得的表示。
     unsafe fn artwork_from_url(url: &str) -> Option<Retained<AnyObject>> {
+        if let Some(cached) = ARTWORK_CACHE.with(|cache| cache.borrow().get(url).cloned()) {
+            return Some(cached);
+        }
         eprintln!("[media] 封面开始加载：{url}");
         let url_cls = AnyClass::get(c"NSURL")?;
         let text = NSString::from_str(url);
@@ -520,6 +524,13 @@ mod imp {
             }
         };
         eprintln!("[media] 封面 artwork 就绪，已放入 nowPlayingInfo");
+        ARTWORK_CACHE.with(|cache| {
+            let mut map = cache.borrow_mut();
+            if map.len() >= 64 {
+                map.clear();
+            }
+            map.insert(url.to_string(), artwork.clone());
+        });
         Some(artwork)
     }
 

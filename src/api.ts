@@ -33,6 +33,48 @@ export type Playback = {
   durationSeconds?: number;
 };
 
+/**
+ * Rust 主播放引擎的请求与事件负载。
+ * 音源与 Now Playing 都在原生进程：前端只下发编排结果，播放时钟由事件回推。
+ * `seq` 用来丢弃在途的旧请求与旧事件（快速连点切歌时 prepare 完成顺序不保证）。
+ */
+export type PlayerLoadRequest = {
+  seq: number;
+  track: Track;
+  /** 由 playback 现取的直链，有时效，不缓存。 */
+  url: string;
+  durationHint?: number;
+  queueIndex: number;
+  queueCount: number;
+  volume: number;
+};
+
+export type PlayerIdleRequest = {
+  seq: number;
+  track: Track;
+  queueIndex: number;
+  queueCount: number;
+};
+
+export type PlaybackState = {
+  seq: number;
+  position: number;
+  duration: number | null;
+  playing: boolean;
+};
+
+export type PlayerErrorEvent = { seq: number; message: string };
+export type PlayerEndedEvent = { seq: number };
+export type MediaCommandEvent = { action: string; position?: number };
+
+export const PLAYER_EVENTS = {
+  ready: "player-ready",
+  tick: "player-tick",
+  ended: "player-ended",
+  error: "player-error",
+  mediaCommand: "media-command",
+} as const;
+
 export type Playlist = {
   id: string;
   title: string;
@@ -192,6 +234,16 @@ export const api = {
 
   playback: (trackId: string, quality: "standard" | "lossless" = "standard") =>
     invoke<Playback>("playback", { trackId, quality }),
+  /** 主播放链路：8 个命令，全部由 Rust 的 player.rs 执行。 */
+  playerLoad: (req: PlayerLoadRequest) => invoke<void>("player_load", { req }),
+  playerPause: (seq: number) => invoke<void>("player_pause", { seq }),
+  playerResume: (seq: number) => invoke<void>("player_resume", { seq }),
+  playerSeek: (seq: number, seconds: number) => invoke<void>("player_seek", { seq, seconds }),
+  playerStop: (seq: number) => invoke<void>("player_stop", { seq }),
+  playerSetVolume: (volume: number) => invoke<void>("player_set_volume", { volume }),
+  playerIdle: (req: PlayerIdleRequest) => invoke<void>("player_idle", { req }),
+  playerQueueMeta: (seq: number, queueIndex: number, queueCount: number) =>
+    invoke<void>("player_queue_meta", { seq, queueIndex, queueCount }),
   lyrics: (trackId: string, title: string, artist: string) =>
     invoke<LyricsDoc>("lyrics", { trackId, title, artist }),
 

@@ -351,10 +351,11 @@ fn next_item_index(current: usize, total: usize, delta: i32) -> Option<usize> {
     Some((((current as i32 + delta) % total + total) % total) as usize)
 }
 
-/// 系统媒体控制发来的命令。
+/// 系统媒体控制发来的命令（验证期用，正式链路已统一转给前端编排，阶段 4 随本文件删除）。
 ///
 /// 返回 true 表示已被测试播放器消化，调用方就不要再转发给前端——
 /// 否则系统按钮会同时驱动两个播放器（测试音频和软件里正在放的那首）。
+#[allow(dead_code)]
 pub fn on_media_command(action: &str, app: &AppHandle, position: Option<f64>) -> bool {
     if !ACTIVE.load(Ordering::Relaxed) {
         return false;
