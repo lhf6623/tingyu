@@ -448,36 +448,15 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
 pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String> {
     claim(req.seq);
     let seq = req.seq;
-    let prepared = match prepare(&req).await {
-        Ok(prepared) => prepared,
-        Err(message) => {
-            if is_current(seq) {
-                let _ = app.emit(
-                    EVENT_ERROR,
-                    ErrorEvent {
-                        seq,
-                        message: message.clone(),
-                    },
-                );
-            }
-            return Err(message);
-        }
-    };
+    // 失败统一走 invoke 的 Err，由前端 catch 弹一次提示；不再同时发 player-error，
+    // 否则同一次失败会弹两次。player-error 只留给音频线程内部的失败（如 seek）。
+    let prepared = prepare(&req).await?;
     if !is_current(seq) {
         return Ok(());
     }
     let _ = sender(&app);
-    if let Err(error) = send(Command::Load(prepared)) {
-        let message = format!("播放引擎不可用：{error}");
-        let _ = app.emit(
-            EVENT_ERROR,
-            ErrorEvent {
-                seq,
-                message: message.clone(),
-            },
-        );
-        return Err(message);
-    }
+    send(Command::Load(prepared))
+        .map_err(|error| format!("播放引擎不可用：{error}"))?;
     Ok(())
 }
 

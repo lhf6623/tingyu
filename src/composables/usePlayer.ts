@@ -1,5 +1,19 @@
 import { computed, reactive } from "vue";
-import { api, artistText, errorText, type LyricsDoc, type PersistedState, type PlaySource, type Track } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import {
+  api,
+  artistText,
+  errorText,
+  PLAYER_EVENTS,
+  type LyricsDoc,
+  type MediaCommandEvent,
+  type PersistedState,
+  type PlaybackState,
+  type PlayerEndedEvent,
+  type PlayerErrorEvent,
+  type PlaySource,
+  type Track,
+} from "../api";
 import { useToast } from "./useToast";
 
 export type PlayMode = "order" | "repeat-all" | "repeat-one" | "shuffle";
@@ -13,9 +27,6 @@ export const PLAY_MODE_META: Record<PlayMode, { icon: string; label: string }> =
 };
 
 const toast = useToast();
-const audio = new Audio();
-audio.preload = "auto";
-
 const lyricCache = new Map<string, LyricsDoc | null>();
 
 const state = reactive({
@@ -40,8 +51,6 @@ const state = reactive({
   source: null as PlaySource | null,
 });
 
-audio.volume = state.volume;
-
 /** hydrate 之前不改写磁盘，否则默认值会覆盖上一次真正的现场。 */
 let hydrated = false;
 let saveTimer: number | undefined;
@@ -60,8 +69,18 @@ let seekingUntil = 0;
 let reported = false;
 /** 达阈值即上报：30 秒与整曲一半取小，短歌也能记上。 */
 const REPORT_MIN_SECONDS = 30;
-/** 系统控制条的进度同步不能跟着 timeupdate 跑满 4Hz，一秒一次足够。 */
-let lastPositionSync = 0;
+
+/**
+ * 主播放链路的序号与源状态。
+ *
+ * 音源与 Now Playing 都在 Rust 进程（见 src-tauri/src/player.rs、media.rs）：
+ * 这里只负责队列编排与 UI，播放时钟全部由 `player-tick` 回推，不再自行推进。
+ * `loadSeq` 每次换歌 / 停止 / 恢复现场自增，前端与 Rust 双向校验，
+ * 用来丢弃在途的旧请求与旧事件（快速连点切歌时 prepare 完成顺序不保证）。
+ * `hasSource` 表示 Rust 侧已有解码器：为 false 时 toggle() 要先 load，而不是 pause/resume。
+ */
+let loadSeq = 0;
+let hasSource = false;
 
 function snapshot(): PersistedState {
   return {
@@ -84,38 +103,79 @@ function scheduleSave() {
   }, 400);
 }
 
-/** 系统控制中心的命令由 Rust 侧发事件过来（见 src-tauri/src/media.rs），这里接回播放器。 */
-let mediaCommandsListening = false;
-async function listenMediaCommands() {
-  if (mediaCommandsListening) return;
-  mediaCommandsListening = true;
-  try {
-    const { listen } = await import("@tauri-apps/api/event");
-    await listen<{ action: string; position?: number }>("media-command", (event) => {
+/** 队列增删后更新系统里的「第 N / M 首」；换歌本身由 player_load 带过去，不用重复发。 */
+function syncQueueMeta() {
+  if (!hasSource) return;
+  void api.playerQueueMeta(loadSeq, state.cursor, state.queue.length).catch(() => undefined);
+}
+
+/**
+ * 注册 Rust 推来的全部事件。模块加载时就注册（不等 hydrate），
+ * 否则用户开屏立刻点播放时 ready 事件可能还没人接，状态会永远停在 buffering。
+ */
+async function registerPlayerEvents() {
+  await Promise.all([
+    listen<PlaybackState>(PLAYER_EVENTS.ready, (event) => {
+      const payload = event.payload;
+      if (payload.seq !== loadSeq) return;
+      hasSource = true;
+      state.playing = payload.playing;
+      state.buffering = false;
+      state.position = payload.position;
+      // 解码器给的时长比列表里的可靠，歌单没带时长时也能有进度条。
+      if (payload.duration && payload.duration > 0) state.duration = payload.duration;
+      // 换歌后进度基准归零，避免第一帧被算成一次巨大的收听跳变。
+      lastListenAt = payload.position;
+    }),
+    listen<PlaybackState>(PLAYER_EVENTS.tick, (event) => {
+      const payload = event.payload;
+      if (payload.seq !== loadSeq) return;
+      state.position = payload.position;
+      state.playing = payload.playing;
+      if (payload.duration && payload.duration > 0) state.duration = payload.duration;
+      accrueListening(payload.position);
+    }),
+    listen<PlayerEndedEvent>(PLAYER_EVENTS.ended, (event) => {
+      if (event.payload.seq !== loadSeq) return;
+      handleEnded();
+    }),
+    listen<PlayerErrorEvent>(PLAYER_EVENTS.error, (event) => {
+      const payload = event.payload;
+      if (payload.seq !== loadSeq) return;
+      state.buffering = false;
+      toast.error(payload.message);
+    }),
+    // 系统控制中心的命令由 Rust 注册后转过来，和托盘、UI 走同一组编排函数。
+    listen<MediaCommandEvent>(PLAYER_EVENTS.mediaCommand, (event) => {
       const { action, position } = event.payload;
       if (action === "next") next();
       else if (action === "previous") previous();
-      else if (action === "toggle") void toggle();
+      else if (action === "toggle") toggle();
       else if (action === "play") {
-        if (audio.paused) void toggle();
+        if (!state.playing) toggle();
       } else if (action === "pause") {
-        audio.pause();
+        if (state.playing) toggle();
       } else if (action === "seek" && typeof position === "number" && Number.isFinite(position)) {
-        const duration = Number.isFinite(audio.duration) ? audio.duration : position;
-        audio.currentTime = Math.min(Math.max(position, 0), duration);
-        state.position = audio.currentTime;
+        seekSeconds(position);
       }
+    }),
+  ]);
+}
+
+let eventsReady: Promise<void> | undefined;
+function listenPlayerEvents(): Promise<void> {
+  if (!eventsReady) {
+    eventsReady = registerPlayerEvents().catch(() => {
+      // 浏览器预览没有事件总线，允许后续重试。
+      eventsReady = undefined;
     });
-  } catch {
-    // 浏览器预览没有事件总线，忽略即可。
-    mediaCommandsListening = false;
   }
+  return eventsReady;
 }
 
 /** 恢复上次的队列、当前曲和播放偏好。不自动播放，避免一开软件就出声。 */
 async function hydrate() {
-  // 媒体键的桥接不依赖播放状态，越早接上越好。
-  void listenMediaCommands();
+  void listenPlayerEvents();
   if (hydrated) return;
   try {
     const saved = await api.loadState();
@@ -130,14 +190,24 @@ async function hydrate() {
       state.cursor = saved.cursor >= 0 && saved.cursor < saved.queue.length ? saved.cursor : -1;
       // 恢复来源，卡片刷新后仍能显示「正在播放 / 已暂停」，而不是回到未播状态。
       state.source = saved.source ?? null;
-      audio.volume = state.volume;
       // 随机模式依赖洗牌表，不重建的话恢复后按"下一首"会没有反应。
       rebuildShuffle(state.cursor >= 0 ? state.cursor : undefined);
       const track = state.cursor >= 0 ? saved.queue[state.cursor] : null;
-      if (track) state.duration = track.durationSeconds ?? 0;
-      // 启动时就把「上次听到哪首」推给系统：控制中心显示成暂停态，
-      // 按那里的播放键也能接着放（原生命令会转成前端的 toggle）。
-      pushNowPlaying();
+      if (track) {
+        state.duration = track.durationSeconds ?? 0;
+        hasSource = false;
+        // 启动时就把「上次听到哪首」推给系统：控制中心显示成暂停态，
+        // 按那里的播放键会转成一次真正的 load。
+        void api
+          .playerIdle({
+            seq: ++loadSeq,
+            track,
+            queueIndex: state.cursor,
+            queueCount: state.queue.length,
+          })
+          .catch(() => undefined);
+      }
+      void api.playerSetVolume(state.volume).catch(() => undefined);
     }
   } catch {
     // 配置缺失或损坏就按默认值启动。
@@ -188,10 +258,13 @@ async function loadLyrics(track: Track) {
 async function loadAndPlay(index: number) {
   const track = state.queue[index];
   if (!track) return;
+  const seq = ++loadSeq;
   state.cursor = index;
   state.position = 0;
   state.duration = track.durationSeconds ?? 0;
   state.buffering = true;
+  state.playing = false;
+  hasSource = false;
   // 每换一首歌重新开始计收听时长。
   listenedSeconds = 0;
   lastListenAt = 0;
@@ -199,20 +272,41 @@ async function loadAndPlay(index: number) {
   reported = false;
   scheduleSave();
   void loadLyrics(track);
-  // 曲目信息先推给系统，哪怕这次加载失败，控制中心也不该继续显示上一首。
-  pushNowPlaying();
   try {
     const result = await api.playback(track.id, state.quality);
     // 请求期间用户可能已经切歌，过期的响应直接丢掉。
-    if (state.cursor !== index) return;
+    if (loadSeq !== seq) return;
     state.actualQuality = result.actualQuality;
-    audio.src = result.url;
-    if (result.durationSeconds) state.duration = result.durationSeconds;
-    await audio.play();
+    await api.playerLoad({
+      seq,
+      track,
+      url: result.url,
+      durationHint: result.durationSeconds ?? track.durationSeconds,
+      queueIndex: state.cursor,
+      queueCount: state.queue.length,
+      volume: state.volume,
+    });
   } catch (error) {
+    if (loadSeq !== seq) return;
     state.buffering = false;
+    state.playing = false;
     toast.error(`播放失败：${errorText(error)}`);
   }
+}
+
+/** 播完由 Rust 判定（Sink 队列空），这里只负责按播放模式算出下一首。 */
+function handleEnded() {
+  if (state.mode === "repeat-one") {
+    // Decoder 拿走 source 的所有权，单曲循环也得重新打开素材。
+    void loadAndPlay(state.cursor);
+    return;
+  }
+  const index = advance(true);
+  if (index === null) {
+    state.playing = false;
+    return;
+  }
+  void loadAndPlay(index);
 }
 
 function playList(tracks: Track[], startIndex = 0, source: PlaySource | null = null) {
@@ -227,7 +321,7 @@ function playList(tracks: Track[], startIndex = 0, source: PlaySource | null = n
 function playAt(index: number) {
   if (index < 0 || index >= state.queue.length) return;
   if (index === state.cursor) {
-    void toggle();
+    toggle();
     return;
   }
   void loadAndPlay(index);
@@ -240,13 +334,12 @@ function selectAt(index: number) {
 }
 
 function stopPlayback() {
-  audio.pause();
-  audio.removeAttribute("src");
+  const seq = ++loadSeq;
+  hasSource = false;
   state.playing = false;
   state.position = 0;
   state.duration = 0;
-  // 队列被清空时 current 已经是空，这里会直接清掉系统里的曲目。
-  pushNowPlaying();
+  void api.playerStop(seq).catch(() => undefined);
 }
 
 /**
@@ -268,6 +361,10 @@ function removeAt(index: number) {
   } else if (index < state.cursor) {
     state.cursor -= 1;
     rebuildShuffle(state.cursor);
+    syncQueueMeta();
+  } else {
+    // 删的是后面的曲目，总数变了，系统的「第 N / M 首」要跟着更新。
+    syncQueueMeta();
   }
   scheduleSave();
 }
@@ -297,6 +394,7 @@ function playNext(track: Track) {
   const insertAt = Math.min(state.cursor + 1, state.queue.length);
   state.queue.splice(insertAt, 0, track);
   rebuildShuffle(state.cursor);
+  syncQueueMeta();
   scheduleSave();
 }
 
@@ -308,6 +406,7 @@ function appendToQueue(track: Track): boolean {
     void loadAndPlay(state.queue.length - 1);
   } else {
     rebuildShuffle(state.cursor);
+    syncQueueMeta();
   }
   scheduleSave();
   return true;
@@ -338,7 +437,7 @@ function next() {
 
 function previous() {
   if (state.position > 3) {
-    audio.currentTime = 0;
+    seekSeconds(0);
     return;
   }
   const total = state.queue.length;
@@ -347,35 +446,38 @@ function previous() {
   void loadAndPlay(index);
 }
 
-async function toggle() {
+function toggle() {
   if (!current.value) return;
-  if (!audio.src) {
+  if (!hasSource) {
     void loadAndPlay(state.cursor);
     return;
   }
-  if (audio.paused) {
-    try {
-      await audio.play();
-    } catch (error) {
-      toast.error(`播放失败：${errorText(error)}`);
-    }
-  } else {
-    audio.pause();
-  }
+  if (state.playing) void api.playerPause(loadSeq).catch(() => undefined);
+  else void api.playerResume(loadSeq).catch(() => undefined);
+}
+
+/** 跳到绝对秒数。控制中心的 seek 带的是秒，UI 进度条传比例，都汇到这里。 */
+function seekSeconds(seconds: number) {
+  if (!hasSource || !Number.isFinite(seconds)) return;
+  const clamped = Math.min(
+    Math.max(seconds, 0),
+    state.duration > 0 ? state.duration : seconds,
+  );
+  // 拖动期间产生的进度跳变不能算进收听时长。
+  seekingUntil = performance.now() + 500;
+  state.position = clamped;
+  void api.playerSeek(loadSeq, clamped).catch(() => undefined);
 }
 
 function seek(ratio: number) {
-  if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-  // 拖动期间产生的进度跳变不能算进收听时长。
-  seekingUntil = performance.now() + 500;
-  audio.currentTime = Math.min(Math.max(ratio, 0), 1) * audio.duration;
-  state.position = audio.currentTime;
+  if (!Number.isFinite(state.duration) || state.duration <= 0) return;
+  seekSeconds(Math.min(Math.max(ratio, 0), 1) * state.duration);
 }
 
 function setVolume(value: number) {
   const clamped = Math.min(Math.max(value, 0), 1);
   state.volume = clamped;
-  audio.volume = clamped;
+  void api.playerSetVolume(clamped).catch(() => undefined);
   scheduleSave();
 }
 
@@ -383,7 +485,7 @@ function setQuality(quality: "standard" | "lossless") {
   state.quality = quality;
   scheduleSave();
   const index = state.cursor;
-  if (index >= 0 && !audio.paused) void loadAndPlay(index);
+  if (index >= 0 && state.playing) void loadAndPlay(index);
 }
 
 function cycleMode() {
@@ -419,54 +521,20 @@ function closeLyrics() {
 }
 
 /**
- * 把当前曲目推给系统「正在播放」（macOS 控制中心 / 键盘媒体键）。
- *
- * 全部走 Rust：WKWebView 的 Media Session 用的是它自己的 Now Playing 会话，
- * 控制中心只认那个会话给出的按钮集，旁路注册的上一首/下一首根本不会显示。
- * 所以曲目信息也交给原生侧持有，前端只负责上报。
+ * 累计真实收听的秒数：只认两次 tick 之间正向且合理的增量。
+ * 暂停时进度不推进，拖动进度会跳变，单曲循环归零则是负值——都被这里挡在外面。
  */
-function pushNowPlaying() {
-  const track = current.value;
-  if (!track) {
-    void api.nowPlayingClear().catch(() => undefined);
-    return;
-  }
-  void api
-    .nowPlayingUpdate({
-      title: track.title,
-      artist: artistText(track),
-      album: track.album?.title ?? "",
-      duration: state.duration > 0 ? state.duration : (track.durationSeconds ?? undefined),
-      position: state.position,
-      playing: state.playing,
-      // 系统没有可展开的队列列表，只能给出「第几首 / 共几首」。
-      queueCount: state.queue.length,
-      queueIndex: state.cursor >= 0 ? state.cursor : undefined,
-      coverUrl: track.coverUrl ?? undefined,
-    })
-    .catch(() => undefined);
-}
-
-/** 只更新进度：系统控制条的进度条与拖动靠它，一秒一次足够。 */
-function pushNowPlayingPosition() {
-  if (!current.value) return;
-  void api.nowPlayingPosition(audio.currentTime, state.playing).catch(() => undefined);
-}
-
-/**
- * 累计真实收听的秒数：只认两次 timeupdate 之间正向且合理的增量。
- * 暂停时没有事件，拖动进度会跳变，单曲循环归零则是负值——都被这里挡在外面。
- */
-function accrueListening() {
-  const delta = audio.currentTime - lastListenAt;
-  lastListenAt = audio.currentTime;
+function accrueListening(position: number) {
+  const delta = position - lastListenAt;
+  lastListenAt = position;
   // 500ms 内的跳变当作拖动进度条。用时间窗口而不是等 seeked 事件，避免事件没来被永久卡死。
   if (performance.now() < seekingUntil) return;
   if (delta > 0 && delta < 5) listenedSeconds += delta;
   maybeReportPlay();
 }
 
-/** 达阈值后每首歌只报一次；失败静默——它只影响账号历史，不该打断播放。 */function maybeReportPlay() {
+/** 达阈值后每首歌只报一次；失败静默——它只影响账号历史，不该打断播放。 */
+function maybeReportPlay() {
   if (reported) return;
   const track = current.value;
   if (!track) return;
@@ -477,7 +545,7 @@ function accrueListening() {
       : REPORT_MIN_SECONDS;
   const listened = Math.floor(listenedSeconds);
   if (listened < threshold) return;
-  // 先置位再发请求：连续的 timeupdate 不会重复上报同一次播放。
+  // 先置位再发请求：连续的 tick 不会重复上报同一次播放。
   reported = true;
   const seconds = duration > 0 ? Math.min(listened, Math.ceil(duration)) : listened;
   void api
@@ -492,56 +560,8 @@ function accrueListening() {
     });
 }
 
-audio.addEventListener("timeupdate", () => {
-  state.position = audio.currentTime;
-  accrueListening();
-  // 系统控制条的进度条靠它，节流到一秒一次。
-  const now = performance.now();
-  if (now - lastPositionSync >= 1000) {
-    lastPositionSync = now;
-    pushNowPlayingPosition();
-  }
-});
-audio.addEventListener("loadedmetadata", () => {
-  if (Number.isFinite(audio.duration)) state.duration = audio.duration;
-  // 换了源之后进度基准要跟着重置，否则第一帧就是一个巨大的跳变。
-  lastListenAt = audio.currentTime;
-  pushNowPlayingPosition();
-});
-audio.addEventListener("play", () => {
-  state.playing = true;
-  state.buffering = false;
-  pushNowPlaying();
-  pushNowPlayingPosition();
-});
-audio.addEventListener("pause", () => {
-  state.playing = false;
-  pushNowPlaying();
-});
-audio.addEventListener("waiting", () => {
-  state.buffering = true;
-});
-audio.addEventListener("playing", () => {
-  state.buffering = false;
-});
-audio.addEventListener("ended", () => {
-  if (state.mode === "repeat-one") {
-    audio.currentTime = 0;
-    void audio.play();
-    return;
-  }
-  const index = advance(true);
-  if (index === null) {
-    state.playing = false;
-    return;
-  }
-  void loadAndPlay(index);
-});
-audio.addEventListener("error", () => {
-  if (!audio.src) return;
-  state.buffering = false;
-  toast.error("音频加载失败，可能是网络或资源地址已过期");
-});
+// 事件总线与播放状态无关，模块一加载就接上。
+void listenPlayerEvents();
 
 export function usePlayer() {
   return {
