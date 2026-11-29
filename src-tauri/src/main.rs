@@ -109,6 +109,7 @@ fn main() {
                 client: api::Client::new(),
                 session: Mutex::new(restored),
                 close_to_tray: AtomicBool::new(snapshot.close_to_tray),
+                discover: Mutex::new(None),
             });
 
             if let Err(error) = build_tray(&app.handle().clone()) {
@@ -147,6 +148,7 @@ fn main() {
             commands::playlist_detail,
             commands::album,
             commands::artist,
+            commands::discover,
             commands::lyrics,
             commands::load_state,
             commands::save_state,

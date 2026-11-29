@@ -48,12 +48,16 @@ onActivated(() => {
   if (!tracks.value.length && !loading.value) void load(true);
 });
 
+// 带上来源：发现页的歌单卡片靠它显示「正在播放 / 已暂停」。
+// id 用「kind:id」复合：自建歌单与公开歌单的 id 空间不同，可能重号，只比 id 会串台。
+const source = { type: "playlist" as const, id: `${props.kind}:${props.id}` };
+
 function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0);
+  if (tracks.value.length) player.playList(tracks.value, 0, source);
 }
 
 function play(track: Track, index: number) {
-  player.playList(tracks.value, index);
+  player.playList(tracks.value, index, source);
 }
 </script>
 

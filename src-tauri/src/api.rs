@@ -182,16 +182,33 @@ impl Client {
         .await
     }
 
-    pub async fn search(&self, query: &str, start: i64, limit: i64) -> Result<Value> {
+    /// contentType 是这个接口上的固定枚举：1 歌曲、2 专辑、3 歌手、4 公开歌单。
+    /// 只走这四个，传别的值上游回空结果而不是报错，排查起来很费劲。
+    async fn search_by_type(
+        &self,
+        content_type: &str,
+        query: &str,
+        start: i64,
+        limit: i64,
+    ) -> Result<Value> {
         self.post(
             "/music-search-service/v10/service/fuzzysearch",
             json!({
-                "contentType": "1", "correct": "1", "limit": limit.to_string(),
+                "contentType": content_type, "correct": "1", "limit": limit.to_string(),
                 "queryWord": query, "start": start.to_string()
             }),
             None,
         )
         .await
+    }
+
+    pub async fn search(&self, query: &str, start: i64, limit: i64) -> Result<Value> {
+        self.search_by_type("1", query, start, limit).await
+    }
+
+    /// 按关键词搜公开歌单（contentType=4），发现页的「精选歌单」用它取卡片。
+    pub async fn search_playlists(&self, query: &str, start: i64, limit: i64) -> Result<Value> {
+        self.search_by_type("4", query, start, limit).await
     }
 
     pub async fn playback(&self, session: &Session, track_id: &str, quality: &str) -> Result<Value> {

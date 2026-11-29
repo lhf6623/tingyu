@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import Icon from "./Icon.vue";
 
-defineProps<{
+const props = defineProps<{
   coverUrl?: string;
+  /** 2×2 拼贴素材（今日推荐这类合集）。给了就不再显示单张 coverUrl。 */
+  covers?: string[];
   title: string;
   subtitle?: string;
   meta?: string;
@@ -10,11 +13,24 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{ playAll: [] }>();
+
+/** 固定补到 4 格：缺图的位置留空用底色补，避免拼贴缺角。 */
+const cells = computed(() =>
+  Array.from({ length: 4 }, (_, at) => props.covers?.[at] ?? ""),
+);
 </script>
 
 <template>
   <header class="detail">
-    <img v-if="coverUrl" class="cover" :src="coverUrl" alt="" />
+    <span v-if="covers?.length" class="art">
+      <i
+        v-for="(cover, at) in cells"
+        :key="at"
+        class="cell"
+        :style="cover ? { backgroundImage: `url(${cover})` } : undefined"
+      />
+    </span>
+    <img v-else-if="coverUrl" class="cover" :src="coverUrl" alt="" />
     <span v-else class="cover" />
     <div class="meta">
       <h2 class="ellipsis">{{ title }}</h2>
@@ -44,6 +60,26 @@ const emit = defineEmits<{ playAll: [] }>();
   border-radius: var(--r-md);
   background: var(--surface);
   object-fit: cover;
+}
+
+/* 合集用四宫格：和发现页 hero 上那块拼贴同一套视觉，只是放大到 96。 */
+.art {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 1px;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--line-strong);
+}
+
+.cell {
+  background-color: var(--surface);
+  background-position: center;
+  background-size: cover;
 }
 
 .meta {

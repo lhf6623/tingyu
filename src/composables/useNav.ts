@@ -6,6 +6,8 @@ export type Route =
   | { name: "history" }
   | { name: "search" }
   | { name: "settings" }
+  /** 今日推荐的完整列表页，从发现页点进去。 */
+  | { name: "daily" }
   | { name: "playlist"; id: string; kind: string; title: string; coverUrl?: string }
   | { name: "album"; id: string; title: string; coverUrl?: string }
   | { name: "artist"; id: string; title: string };

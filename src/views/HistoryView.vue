@@ -32,12 +32,14 @@ async function loadRecent() {
 
 void loadRecent();
 
+const source = { type: "history" as const, id: "account" };
+
 function play(track: Track, index: number) {
-  player.playList(recent.value, index);
+  player.playList(recent.value, index, source);
 }
 
 function playAll() {
-  if (recent.value.length) player.playList(recent.value, 0);
+  if (recent.value.length) player.playList(recent.value, 0, source);
 }
 </script>
 

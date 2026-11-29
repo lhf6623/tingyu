@@ -16,6 +16,8 @@ pub struct AppState {
     pub session: Mutex<Option<Session>>,
     /// 关闭窗口时是否隐藏到托盘，由设置页写入；托盘与窗口事件直接读这里。
     pub close_to_tray: AtomicBool,
+    /// 发现页按本地日期缓存：一次生成要打十来个上游请求，不能每次进页面都重算。
+    pub discover: Mutex<Option<DiscoverCache>>,
 }
 
 impl AppState {
@@ -29,6 +31,41 @@ impl AppState {
             *guard = session;
         }
     }
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoverArtist {
+    pub id: String,
+    pub name: String,
+    pub cover_url: Option<String>,
+    /// 这个歌手在收藏里占了多少首，前端直接显示「12 首收藏」。
+    pub count: i64,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoverDaily {
+    pub tracks: Vec<Track>,
+    /// 本地日期，前端拿它渲染 "Today · 2026-11-29"，也用它判断「今天」有没有变。
+    pub day: String,
+    /// library：主体是从常听歌手那里挑出的新歌；favorites：素材不够，用收藏补齐。
+    pub source: &'static str,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoverFeed {
+    pub daily: DiscoverDaily,
+    pub playlists: Vec<Playlist>,
+    pub artists: Vec<DiscoverArtist>,
+}
+
+pub struct DiscoverCache {
+    day: String,
+    /// 「换一批」的轮次，只存内存：重启后回到当天第一版，用户感知不到差别。
+    rotation: u64,
+    feed: DiscoverFeed,
 }
 
 #[derive(Serialize)]
@@ -322,6 +359,142 @@ pub async fn artist(state: State<'_, AppState>, artist_id: String) -> Result<Art
     // 能一次拿全（实测 41 张），全部歌曲页据此逐张专辑增量加载。
     let (artist, items, albums) = parse::artist_from(&state.client.artist(&artist_id, 100, 100).await?);
     Ok(ArtistPage { artist, items, albums })
+}
+
+/// 收藏取样上限：发现页只用前 200 首统计歌手，足以覆盖常听范围，再多只会拖慢首屏。
+const DISCOVER_FAVORITES_LIMIT: i64 = 200;
+/// 取样歌手数量与每人拉取的歌曲数：30 首 × 6 人 = 180 首候选池，剔除已收藏后仍够挑 30 首新歌。
+const DISCOVER_ARTIST_SAMPLE: usize = 6;
+const DISCOVER_ARTIST_SONGS: i64 = 30;
+/// 每日推荐条数。
+const DISCOVER_MIX_SIZE: usize = 30;
+/// 精选歌单最多展示这么多张：4 个关键词各搜 12 条，全铺开会把页面拉得很长。
+const DISCOVER_PLAYLIST_CAP: usize = 18;
+
+/// 今日推荐不调官方推荐接口（它对任何可推导的请求体都返回拒绝），而是从账号自己的收藏反推：
+/// 收藏里出现最多的歌手 → 拉他们的歌 → 剔掉已收藏的 → 按「账号 + 日期 + 轮次」确定性洗牌。
+/// 素材不足时用收藏补齐，并把 source 标成 favorites，前端据此换一句说明。
+#[tauri::command]
+pub async fn discover(state: State<'_, AppState>, refresh: bool) -> Result<DiscoverFeed, AppError> {
+    let session = state.session()?;
+    let day = parse::local_day_key();
+
+    let rotation = {
+        let mut guard = state.discover.lock().map_err(|_| AppError::invalid("推荐缓存状态异常"))?;
+        let same_day = matches!(guard.as_ref(), Some(cache) if cache.day == day);
+        if same_day && !refresh {
+            let feed = guard.as_ref().map(|cache| cache.feed.clone());
+            return feed.ok_or_else(|| AppError::invalid("推荐缓存读取失败"));
+        }
+        if same_day {
+            let cache = guard.as_mut().ok_or_else(|| AppError::invalid("推荐缓存读取失败"))?;
+            cache.rotation += 1;
+            cache.rotation
+        } else {
+            // 隔天（或本次启动第一次进来）：旧缓存作废，轮次归零。
+            *guard = None;
+            0
+        }
+    };
+
+    let body = state.client.favorites(&session, 0, DISCOVER_FAVORITES_LIMIT).await?;
+    let favorites = parse::tracks_from(parse::array_at(&body, "favoriteInfos"));
+
+    // 收藏里出现次数最多的歌手。没有 id 的艺人不进统计，否则点进去是死链。
+    let mut ranked: Vec<DiscoverArtist> = Vec::new();
+    let mut at_index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for track in &favorites {
+        for artist in &track.artists {
+            let Some(id) = artist.id.as_ref() else { continue };
+            match at_index.get(id) {
+                Some(&at) => ranked[at].count += 1,
+                None => {
+                    at_index.insert(id.clone(), ranked.len());
+                    ranked.push(DiscoverArtist {
+                        id: id.clone(),
+                        name: artist.name.clone(),
+                        cover_url: None,
+                        count: 1,
+                    });
+                }
+            }
+        }
+    }
+    // 稳定排序：次数相同的歌手按收藏里先出现的顺序排，结果可预测。
+    ranked.sort_by(|a, b| b.count.cmp(&a.count));
+    let mut artists: Vec<DiscoverArtist> = ranked.into_iter().take(DISCOVER_ARTIST_SAMPLE).collect();
+
+    // 精选歌单：4 个关键词并发搜，任何一个失败都只是少几张卡片，不影响整页。
+    let keywords = parse::pick_playlist_keywords(&day, rotation);
+    let searches = futures::future::join_all(
+        keywords.iter().map(|keyword| state.client.search_playlists(keyword, 0, 12)),
+    )
+    .await;
+    let mut playlists: Vec<Playlist> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for body in searches.into_iter().flatten() {
+        for playlist in parse::playlist_cards_from(&body) {
+            if seen.insert(playlist.id.clone()) {
+                playlists.push(playlist);
+            }
+        }
+    }
+    playlists.truncate(DISCOVER_PLAYLIST_CAP);
+
+    // 常听歌手的歌，顺手把头像补上（收藏条目里通常没有艺人头像）。
+    let details = futures::future::join_all(
+        artists.iter().map(|artist| state.client.artist(&artist.id, DISCOVER_ARTIST_SONGS, 1)),
+    )
+    .await;
+    let mut known: std::collections::HashSet<String> =
+        favorites.iter().map(|track| track.id.clone()).collect();
+    let mut fresh: Vec<Track> = Vec::new();
+    for (at, body) in details.into_iter().enumerate() {
+        let Ok(body) = body else { continue };
+        let (meta, tracks, _) = parse::artist_from(&body);
+        if let (Some(cover), Some(artist)) = (meta.cover_url, artists.get_mut(at)) {
+            artist.cover_url = Some(cover);
+        }
+        for track in tracks {
+            if known.insert(track.id.clone()) {
+                fresh.push(track);
+            }
+        }
+    }
+
+    let seed = format!(
+        "{}:{day}:{rotation}",
+        session.sns_user_id.as_deref().unwrap_or("local")
+    );
+    let mut daily = parse::seeded_shuffle(&fresh, &seed);
+    daily.truncate(DISCOVER_MIX_SIZE);
+    let mut source = "library";
+    if daily.len() < DISCOVER_MIX_SIZE {
+        // 新歌不够：用收藏补到 30 首，别让首页出现一个半空的列表。
+        let top_up = parse::seeded_shuffle(&favorites, &format!("{day}:topup:{rotation}"));
+        for track in top_up {
+            if daily.len() >= DISCOVER_MIX_SIZE {
+                break;
+            }
+            if daily.iter().any(|picked| picked.id == track.id) {
+                continue;
+            }
+            daily.push(track);
+        }
+        if fresh.is_empty() {
+            source = "favorites";
+        }
+    }
+
+    let feed = DiscoverFeed {
+        daily: DiscoverDaily { tracks: daily, day: day.clone(), source },
+        playlists,
+        artists,
+    };
+    if let Ok(mut guard) = state.discover.lock() {
+        *guard = Some(DiscoverCache { day, rotation, feed: feed.clone() });
+    }
+    Ok(feed)
 }
 
 /// 仅 debug 构建：把歌词链路的判定过程写到缓存目录，方便定位"没歌词"到底卡在哪一步。

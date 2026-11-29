@@ -14,6 +14,16 @@ const LYRIC_TTL_SECS: i64 = 90 * 24 * 3600;
 const PLAY_MODES: [&str; 4] = ["order", "repeat-all", "repeat-one", "shuffle"];
 const QUALITIES: [&str; 2] = ["standard", "lossless"];
 
+/// 当前队列来自哪里（今日推荐 / 歌单 / 歌手 / 收藏…）。发现页的卡片靠它判断
+/// 自己是不是「正在播的那个」，从而在播放、暂停、未播三态之间切换图标。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct PlaySource {
+    /// 前端字段名是 `type`，这里换个名字避开 Rust 关键字。
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub id: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PersistedState {
@@ -25,6 +35,8 @@ pub struct PersistedState {
     pub close_to_tray: bool,
     pub cursor: i64,
     pub queue: Vec<Track>,
+    /// 旧版本的 state.json 没有这个字段，读不到就是 None，卡片一律显示未播放。
+    pub source: Option<PlaySource>,
 }
 
 impl Default for PersistedState {
@@ -37,6 +49,7 @@ impl Default for PersistedState {
             close_to_tray: true,
             cursor: -1,
             queue: Vec::new(),
+            source: None,
         }
     }
 }
@@ -201,6 +214,7 @@ mod tests {
             close_to_tray: false,
             cursor: 1,
             queue: vec![track("1"), track("2"), track("3")],
+            source: Some(PlaySource { kind: "playlist".into(), id: "collected:42".into() }),
         };
         save_to(&path, &saved).expect("save");
         let loaded = load_from(&path);
@@ -214,6 +228,10 @@ mod tests {
         assert!(loaded.queue_open);
         assert!(!loaded.close_to_tray);
         assert!((loaded.volume - 0.35).abs() < 1e-9);
+        // 来源要跟着队列一起恢复，卡片刷新后才知道「正在播的是哪个歌单」。
+        let source = loaded.source.expect("source");
+        assert_eq!(source.kind, "playlist");
+        assert_eq!(source.id, "collected:42");
         let _ = fs::remove_file(&path);
     }
 
@@ -246,6 +264,7 @@ mod tests {
             close_to_tray: true,
             cursor: 99,
             queue: vec![track("1"), track("2")],
+            source: None,
         };
         save_to(&path, &saved).expect("save");
         let loaded = load_from(&path);

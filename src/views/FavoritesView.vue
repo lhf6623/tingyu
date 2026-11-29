@@ -81,12 +81,14 @@ watch(
   },
 );
 
+const source = { type: "favorites" as const, id: "favorites" };
+
 function play(track: Track, index: number) {
-  player.playList(tracks.value, index);
+  player.playList(tracks.value, index, source);
 }
 
 function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0);
+  if (tracks.value.length) player.playList(tracks.value, 0, source);
 }
 </script>
 

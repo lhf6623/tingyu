@@ -49,6 +49,20 @@ export type PlaylistPage = {
   hasMore: boolean;
 };
 
+export type DiscoverArtist = { id: string; name: string; coverUrl?: string; count: number };
+export type DiscoverDaily = {
+  tracks: Track[];
+  /** 本地日期 YYYY-MM-DD，页头直接显示成 "Today · …"。 */
+  day: string;
+  /** library：主体是常听歌手的新歌；favorites：素材不够，用收藏补齐。 */
+  source: "library" | "favorites";
+};
+export type DiscoverFeed = {
+  daily: DiscoverDaily;
+  playlists: Playlist[];
+  artists: DiscoverArtist[];
+};
+
 export type AlbumCard = { id: string; title: string; coverUrl?: string; count?: number };
 export type AlbumMeta = {
   id: string;
@@ -78,6 +92,12 @@ export type LyricsDoc = {
 
 export type AppError = { kind: string; message: string; retryable: boolean; code?: string };
 
+/** 播放来源：卡片据此判断「这个列表是不是正在播的那个」。 */
+export type PlaySource = {
+  type: "discover" | "playlist" | "artist" | "album" | "favorites" | "history";
+  id: string;
+};
+
 export type PersistedState = {
   volume: number;
   mode: string;
@@ -86,6 +106,8 @@ export type PersistedState = {
   closeToTray: boolean;
   cursor: number;
   queue: Track[];
+  /** 旧版本没有这个字段，读不到就是 null。 */
+  source?: PlaySource | null;
 };
 
 export function errorText(error: unknown): string {
@@ -112,6 +134,9 @@ export const api = {
   album: (albumId: string, start = 0, limit = 50) =>
     invoke<AlbumPage>("album", { albumId, start, limit }),
   artist: (artistId: string) => invoke<ArtistPage>("artist", { artistId }),
+
+  /** refresh 即「换一批」：轮次 +1 并绕过当天缓存，会重新打十来个上游请求。 */
+  discover: (refresh = false) => invoke<DiscoverFeed>("discover", { refresh }),
 
   playback: (trackId: string, quality: "standard" | "lossless" = "standard") =>
     invoke<Playback>("playback", { trackId, quality }),

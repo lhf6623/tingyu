@@ -134,12 +134,14 @@ onActivated(() => {
   if (loadError.value) void load();
 });
 
+const source = { type: "artist" as const, id: props.id };
+
 function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0);
+  if (tracks.value.length) player.playList(tracks.value, 0, source);
 }
 
 function play(track: Track, index: number) {
-  player.playList(tracks.value, index);
+  player.playList(tracks.value, index, source);
 }
 
 function openAlbum(album: AlbumCard) {

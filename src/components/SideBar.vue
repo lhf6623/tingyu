@@ -4,6 +4,7 @@ import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
 import { useCache } from "../composables/useCache";
 import { useNav, type Route } from "../composables/useNav";
+import { usePlayer } from "../composables/usePlayer";
 import { usePlaylists } from "../composables/usePlaylists";
 
 const props = defineProps<{
@@ -17,6 +18,7 @@ const emit = defineEmits<{ logout: []; relogin: [] }>();
 const nav = useNav();
 const route = nav.route;
 const cache = useCache();
+const player = usePlayer();
 // 歌单数据在模块级 store 里，侧栏卸载重建（进/出歌词页）不会重新请求。
 const {
   items: playlists,
@@ -64,6 +66,24 @@ function openPlaylist(playlist: Playlist) {
     title: playlist.title,
     coverUrl: playlist.coverUrl,
   });
+}
+
+/** 和播放器记录来源的格式一致：kind:id（自建与公开歌单的 id 可能重号）。 */
+function playlistKey(playlist: Playlist) {
+  return `${playlist.kind}:${playlist.id}`;
+}
+
+/** 三态："" 没在播 / "playing" 正在播 / "paused" 播的就是这个但暂停了。 */
+function playbackOf(playlist: Playlist): "" | "playing" | "paused" {
+  const source = player.state.source;
+  if (source?.type !== "playlist" || source.id !== playlistKey(playlist)) return "";
+  return player.state.playing ? "playing" : "paused";
+}
+
+/** 封面点击：正在播的那张切暂停/继续，其余点封面等同点整行进歌单。 */
+function onCoverClick(playlist: Playlist) {
+  if (playbackOf(playlist)) player.toggle();
+  else openPlaylist(playlist);
 }
 
 function openSettings() {
@@ -117,19 +137,30 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
         v-for="playlist in playlists"
         :key="playlist.id"
         class="pitem"
-        :class="{ active: currentPlaylistId === playlist.id }"
+        :class="{ active: currentPlaylistId === playlist.id, playing: !!playbackOf(playlist) }"
         :title="playlist.title"
         @click="openPlaylist(playlist)"
       >
-        <img
-          v-if="playlist.coverUrl"
-          class="pcover"
-          :src="playlist.coverUrl"
-          alt=""
-          loading="lazy"
-        />
-        <span v-else class="pcover placeholder">
-          <Icon name="note" :size="12" />
+        <!-- 封面即播放键：正在播的那张点一下暂停，其余点封面等同点整行。 -->
+        <span class="pcover-wrap" @click.stop="onCoverClick(playlist)">
+          <img
+            v-if="playlist.coverUrl"
+            class="pcover"
+            :src="playlist.coverUrl"
+            alt=""
+            loading="lazy"
+          />
+          <span v-else class="pcover placeholder">
+            <Icon name="note" :size="12" />
+          </span>
+          <template v-if="playbackOf(playlist)">
+            <span class="veil" />
+            <span v-if="playbackOf(playlist) === 'playing'" class="eq"><i /><i /><i /></span>
+            <span v-if="playbackOf(playlist) === 'playing'" class="cover-pause">
+              <Icon name="pause" :size="9" />
+            </span>
+            <span v-else class="cover-play"><Icon name="play" :size="9" /></span>
+          </template>
         </span>
         <span class="ptitle ellipsis">{{ playlist.title }}</span>
       </button>
@@ -257,10 +288,18 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   transition: background 0.13s ease, color 0.13s ease;
 }
 
-.pcover {
+.pcover-wrap {
+  position: relative;
+  display: block;
   width: 20px;
   height: 20px;
   flex: none;
+}
+
+.pcover {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 4px;
   object-fit: cover;
   background: var(--surface);
@@ -271,6 +310,80 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   align-items: center;
   justify-content: center;
   color: var(--faint);
+}
+
+/* 正在播的歌单复刻列表封面那套标注：压暗 + 白条跳动，hover 换成暂停键。 */
+.pitem .veil,
+.pitem .eq,
+.pitem .cover-pause,
+.pitem .cover-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.pitem .veil {
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.pitem .eq {
+  align-items: flex-end;
+  gap: 2px;
+  padding-bottom: 2px;
+}
+
+.pitem .eq i {
+  width: 2px;
+  height: 7px;
+  border-radius: 1px;
+  background: #fff;
+  transform-origin: bottom;
+  animation: sidebar-eq 0.9s ease-in-out infinite alternate;
+}
+
+.pitem .eq i:nth-child(2) {
+  height: 5px;
+  animation-delay: -0.55s;
+}
+
+.pitem .eq i:nth-child(3) {
+  height: 6px;
+  animation-delay: -0.28s;
+}
+
+@keyframes sidebar-eq {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.pitem .cover-pause,
+.pitem .cover-play {
+  color: #fff;
+}
+
+/* 20px 的封面上不同时叠两个图标：默认只有跳动条，hover 才露出暂停键。 */
+.pitem .cover-pause {
+  opacity: 0;
+}
+
+.pitem:hover .cover-pause {
+  opacity: 1;
+}
+
+.pitem:hover .eq {
+  opacity: 0;
+}
+
+.pitem.playing .ptitle {
+  color: var(--accent);
 }
 
 .ptitle {

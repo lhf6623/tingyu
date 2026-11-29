@@ -351,6 +351,28 @@ pub fn playlists_from_entries(array: &Value) -> Vec<Playlist> {
         .unwrap_or_default()
 }
 
+/// 歌单搜索结果（`musicListSimpleInfos`）。搜索结果不带 contentType，若原样交给
+/// playlist_detail 会落到「未知的歌单类型」直接报错，所以这里统一按公开歌单（collected）
+/// 标注，详情走 public_playlist 那条分支。
+pub fn playlist_cards_from(body: &Value) -> Vec<Playlist> {
+    let mut seen = std::collections::HashSet::new();
+    array_at(body, "musicListSimpleInfos")
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let playlist = playlist_with_kind(item, "collected")?;
+                    if !seen.insert(playlist.id.clone()) {
+                        return None;
+                    }
+                    Some(playlist)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// 自建歌单详情：playListInfoEx.playListInfo + playListSongInfoList
 pub fn owned_playlist_from(body: &Value) -> (Option<Playlist>, Vec<Track>, usize) {
     let detail = body.get("playListInfoEx");
@@ -466,6 +488,56 @@ pub fn artist_from(body: &Value) -> (ArtistMeta, Vec<Track>, Vec<AlbumCard>) {
         .map(|d| tracks_from(array_at(d, "songSimpleInfos")))
         .unwrap_or_default();
     (artist, tracks, albums)
+}
+
+/// 发现页轮换的关键词池。取 4 个按日期变，用户点「换一批」时再按轮次错开。
+const DISCOVER_KEYWORDS: [&str; 20] = [
+    "华语流行", "轻音乐", "经典老歌", "民谣", "粤语", "摇滚", "爵士", "电子", "古风", "ACG",
+    "器乐", "R&B", "说唱", "影视原声", "怀旧", "治愈", "深夜", "通勤", "运动", "国风",
+];
+
+/// 按日期 + 轮次从池子里取 4 个关键词。步长 5 与 20 个词互质，四次取样不会撞在一起。
+pub fn pick_playlist_keywords(day: &str, rotation: u64) -> Vec<String> {
+    let pool = DISCOVER_KEYWORDS.len() as i64;
+    let seed: i64 = day.chars().map(|c| c as i64).sum::<i64>() + rotation as i64 * 7;
+    let start = seed.rem_euclid(pool);
+    let mut picked: Vec<String> = Vec::with_capacity(4);
+    let mut step: i64 = 0;
+    while picked.len() < 4 {
+        let keyword = DISCOVER_KEYWORDS[((start + step * 5).rem_euclid(pool)) as usize];
+        if !picked.iter().any(|item| item == keyword) {
+            picked.push(keyword.to_string());
+        }
+        step += 1;
+    }
+    picked
+}
+
+/// 本地日期（YYYY-MM-DD）。发现页按它决定当天的推荐与缓存。
+pub fn local_day_key() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// 确定性洗牌：同一账号同一天看到的顺序完全一致，隔天或换一批才变。
+/// 种子用 FNV-1a，洗牌随机数用 mulberry32——和参考实现同算法，便于两边结果对照。
+pub fn seeded_shuffle<T: Clone>(items: &[T], seed: &str) -> Vec<T> {
+    let mut state: u32 = 2_166_136_261;
+    for byte in seed.as_bytes() {
+        state = (state ^ u32::from(*byte)).wrapping_mul(16_777_619);
+    }
+    let mut next = move || {
+        state = state.wrapping_add(0x6d2b_79f5);
+        let mut t = state;
+        t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+        t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+        f64::from(t ^ (t >> 14)) / 4_294_967_296.0
+    };
+    let mut out = items.to_vec();
+    for i in (1..out.len()).rev() {
+        let j = (next() * (i + 1) as f64) as usize;
+        out.swap(i, j);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -589,5 +661,59 @@ mod tests {
             "albumInfo": { "songCount": 12, "contentID": "999" }
         });
         assert_eq!(duration_seconds(&v), None);
+    }
+
+    #[test]
+    fn playlist_cards_from_marks_search_results_as_collected() {
+        // 搜索结果没有 contentType。若按 unknown 传下去，详情接口会直接报错，
+        // 所以这里必须落到 collected。
+        let v = json!({
+            "musicListSimpleInfos": [
+                { "contentID": "pl-1", "contentName": "华语流行精选", "totalCount": "88" },
+                { "contentID": "pl-1", "contentName": "重复条目", "totalCount": "88" },
+                { "contentID": "pl-2", "contentName": "深夜治愈", "songCount": 40 }
+            ]
+        });
+        let cards = playlist_cards_from(&v);
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].id, "pl-1");
+        assert_eq!(cards[0].kind, "collected");
+        assert_eq!(cards[0].count, Some(88.0));
+        assert_eq!(cards[1].count, Some(40.0));
+    }
+
+    #[test]
+    fn playlist_cards_from_tolerates_missing_list() {
+        assert!(playlist_cards_from(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn seeded_shuffle_is_stable_per_seed_and_keeps_items() {
+        let items: Vec<i32> = (0..40).collect();
+        let a = seeded_shuffle(&items, "acct:2026-11-29:0");
+        let b = seeded_shuffle(&items, "acct:2026-11-29:0");
+        let c = seeded_shuffle(&items, "acct:2026-11-29:1");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        let mut sorted = a.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, items);
+        // 基准值来自参考实现的 JS 版本（同一算法）。数值变了说明洗牌算法被改动，
+        // 会让所有用户当天的推荐顺序整体翻转，需要明确是有意为之。
+        assert_eq!(&a[..8], &[34, 37, 16, 1, 22, 36, 28, 32]);
+        assert_eq!(&c[..8], &[3, 25, 33, 4, 28, 15, 19, 36]);
+    }
+
+    #[test]
+    fn pick_playlist_keywords_rotates_without_repeating() {
+        let first = pick_playlist_keywords("2026-11-29", 0);
+        assert_eq!(first.len(), 4);
+        let mut unique = first.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), 4);
+        // 同一天同一轮次必须稳定；换一批（轮次 +1）要换到别的词。
+        assert_eq!(first, pick_playlist_keywords("2026-11-29", 0));
+        assert_ne!(first, pick_playlist_keywords("2026-11-29", 1));
     }
 }

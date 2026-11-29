@@ -8,6 +8,7 @@ import QueuePane from "./components/QueuePane.vue";
 import LyricsOverlay from "./components/LyricsOverlay.vue";
 import LoginView from "./components/LoginView.vue";
 import DiscoverView from "./views/DiscoverView.vue";
+import DailyView from "./views/DailyView.vue";
 import FavoritesView from "./views/FavoritesView.vue";
 import HistoryView from "./views/HistoryView.vue";
 import SearchView from "./views/SearchView.vue";
@@ -17,6 +18,7 @@ import AlbumView from "./views/AlbumView.vue";
 import ArtistView from "./views/ArtistView.vue";
 import { api, errorText, type AuthStatus } from "./api";
 import { useCache } from "./composables/useCache";
+import { useDiscover } from "./composables/useDiscover";
 import { useNav } from "./composables/useNav";
 import { usePlayer } from "./composables/usePlayer";
 import { useToast } from "./composables/useToast";
@@ -29,6 +31,8 @@ const { toasts, error: toastError } = useToast();
 
 const auth = ref<AuthStatus | null>(null);
 const cache = useCache();
+/** 换账号时清掉今日推荐，别让新账号看到上一个账号挑的歌。 */
+const discover = useDiscover();
 const booting = ref(true);
 const loggingIn = ref(false);
 const loginError = ref("");
@@ -36,6 +40,7 @@ let unlistenTray: (() => void) | undefined;
 
 const VIEWS = {
   discover: DiscoverView,
+  daily: DailyView,
   favorites: FavoritesView,
   history: HistoryView,
   search: SearchView,
@@ -91,6 +96,7 @@ async function doLogin() {
   try {
     auth.value = await api.login();
     cache.invalidate();
+    discover.reset();
     nav.reset({ name: "discover" });
   } catch (error) {
     loginError.value = errorText(error);
@@ -109,6 +115,7 @@ async function doLogout() {
   // 退出后覆盖层不能继续挂在登录门上面。
   player.closeLyrics();
   cache.invalidate();
+  discover.reset();
   nav.reset({ name: "discover" });
 }
 

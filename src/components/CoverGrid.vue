@@ -1,18 +1,56 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
 
-defineProps<{ items: Playlist[]; emptyText?: string }>();
-const emit = defineEmits<{ select: [playlist: Playlist] }>();
+const props = withDefaults(
+  defineProps<{
+    items: Playlist[];
+    emptyText?: string;
+    /** 有播放回调时才渲染封面上的播放按钮。 */
+    playable?: boolean;
+    /** 当前队列来源的卡片 id（播放器的 source.id）。 */
+    activeId?: string;
+    /** activeId 命中时，播放器是在播还是暂停。 */
+    playing?: boolean;
+    /** 正在拉详情的卡片 id，按钮显示为不可点。 */
+    loadingId?: string;
+  }>(),
+  { playable: false, activeId: "", playing: false, loadingId: "" },
+);
+
+const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playlist] }>();
+
+/** 三态：未播（N 首）、正在播放、已暂停。 */
+function subtitle(item: Playlist): string {
+  if (props.activeId === item.id) return props.playing ? "正在播放" : "已暂停";
+  return item.count ? `${item.count} 首` : "歌单";
+}
 </script>
 
 <template>
   <div v-if="!items.length" class="empty">{{ emptyText ?? "还没有歌单" }}</div>
   <div v-else class="grid">
     <button v-for="item in items" :key="item.id" class="card" @click="emit('select', item)">
-      <img v-if="item.coverUrl" class="cover" :src="item.coverUrl" alt="" loading="lazy" />
-      <span v-else class="cover" />
+      <span class="art">
+        <img v-if="item.coverUrl" class="cover" :src="item.coverUrl" alt="" loading="lazy" />
+        <span v-else class="cover" />
+        <!-- 卡片本身进详情，播放键单独浮在封面右下角，点它不跳页。 -->
+        <span
+          v-if="playable"
+          class="play"
+          :class="{ on: activeId === item.id, busy: loadingId === item.id }"
+          role="button"
+          tabindex="0"
+          :title="activeId === item.id ? (playing ? '暂停' : '继续播放') : '直接播放'"
+          @click.stop="emit('play', item)"
+          @keydown.enter.stop.prevent="emit('play', item)"
+          @keydown.space.stop.prevent="emit('play', item)"
+        >
+          <Icon :name="activeId === item.id && playing ? 'pause' : 'play'" :size="14" />
+        </span>
+      </span>
       <span class="title ellipsis">{{ item.title }}</span>
-      <span class="sub">{{ item.count ? `${item.count} 首` : "歌单" }}</span>
+      <span class="sub" :class="{ live: activeId === item.id }">{{ subtitle(item) }}</span>
     </button>
   </div>
 </template>
@@ -32,7 +70,13 @@ const emit = defineEmits<{ select: [playlist: Playlist] }>();
   min-width: 0;
 }
 
+.art {
+  position: relative;
+  display: block;
+}
+
 .cover {
+  display: block;
   width: 100%;
   aspect-ratio: 1;
   border-radius: var(--r-md);
@@ -45,6 +89,44 @@ const emit = defineEmits<{ select: [playlist: Playlist] }>();
   opacity: 0.82;
 }
 
+.play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(20, 18, 14, 0.62);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.13s ease, transform 0.13s ease, background 0.13s ease;
+}
+
+/* hover 才出现，但「正在播 / 已暂停」的卡片常驻，用户一眼能认出是哪个列表。 */
+.card:hover .play,
+.play.on,
+.play:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.play:hover {
+  background: rgba(20, 18, 14, 0.82);
+}
+
+.play.on {
+  background: var(--accent);
+}
+
+.play.busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .title {
   font-size: 12px;
 }
@@ -52,6 +134,10 @@ const emit = defineEmits<{ select: [playlist: Playlist] }>();
 .sub {
   font-size: 11px;
   color: var(--faint);
+}
+
+.sub.live {
+  color: var(--accent);
 }
 
 .empty {

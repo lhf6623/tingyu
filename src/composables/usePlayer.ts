@@ -1,5 +1,5 @@
 import { computed, reactive } from "vue";
-import { api, artistText, errorText, type LyricsDoc, type PersistedState, type Track } from "../api";
+import { api, artistText, errorText, type LyricsDoc, type PersistedState, type PlaySource, type Track } from "../api";
 import { useToast } from "./useToast";
 
 export type PlayMode = "order" | "repeat-all" | "repeat-one" | "shuffle";
@@ -36,6 +36,8 @@ const state = reactive({
   /** 歌词覆盖层是否展开。不持久化——每次启动都是收起的。 */
   lyricsOpen: false,
   closeToTray: true,
+  /** 队列来自哪张卡片 / 哪个页面。卡片据此显示播放、暂停还是未播。 */
+  source: null as PlaySource | null,
 });
 
 audio.volume = state.volume;
@@ -53,6 +55,7 @@ function snapshot(): PersistedState {
     closeToTray: state.closeToTray,
     cursor: state.cursor,
     queue: state.queue,
+    source: state.source,
   };
 }
 
@@ -78,6 +81,8 @@ async function hydrate() {
       state.closeToTray = saved.closeToTray !== false;
       state.queue = saved.queue;
       state.cursor = saved.cursor >= 0 && saved.cursor < saved.queue.length ? saved.cursor : -1;
+      // 恢复来源，卡片刷新后仍能显示「正在播放 / 已暂停」，而不是回到未播状态。
+      state.source = saved.source ?? null;
       audio.volume = state.volume;
       // 随机模式依赖洗牌表，不重建的话恢复后按"下一首"会没有反应。
       rebuildShuffle(state.cursor >= 0 ? state.cursor : undefined);
@@ -153,10 +158,11 @@ async function loadAndPlay(index: number) {
   }
 }
 
-function playList(tracks: Track[], startIndex = 0) {
+function playList(tracks: Track[], startIndex = 0, source: PlaySource | null = null) {
   if (!tracks.length) return;
   state.queue = [...tracks];
   state.cursor = Math.min(Math.max(startIndex, 0), tracks.length - 1);
+  state.source = source;
   rebuildShuffle(state.cursor);
   void loadAndPlay(state.cursor);
 }
@@ -211,6 +217,8 @@ function clearQueue() {
   state.queue = [];
   state.cursor = -1;
   state.shuffleOrder = [];
+  // 队列没了，来源也一起清掉，卡片才会退回「未播放」。
+  state.source = null;
   stopPlayback();
   scheduleSave();
 }
