@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
-import { artistText, maskDuration } from "../api";
+import { api, artistText, errorText, maskDuration } from "../api";
+import { useLibrary } from "../composables/useLibrary";
 import { PLAY_MODE_META, usePlayer } from "../composables/usePlayer";
+import { useToast } from "../composables/useToast";
 
 const player = usePlayer();
 const { state, current, progress } = player;
+const library = useLibrary();
+const toast = useToast();
 
 function toggleLyrics() {
   if (!current.value) return;
@@ -15,9 +19,47 @@ function toggleLyrics() {
 const bar = ref<HTMLDivElement | null>(null);
 const dragging = ref(false);
 
-
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
+
+/** 收藏状态跟列表共用同一份会话内覆盖，心形和列表不会各说各话。 */
+const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
+const favoriteBusy = ref(false);
+
+async function toggleFavorite() {
+  const track = current.value;
+  if (!track || favoriteBusy.value) return;
+  favoriteBusy.value = true;
+  try {
+    // 先查真实状态再取反，不盲切布尔值。
+    const exists = await api.favoriteExist(track.id);
+    await api.setFavorite(track.id, !exists);
+    library.setFavorite(track.id, !exists);
+    toast.info(exists ? "已取消收藏" : "已收藏");
+  } catch (error) {
+    toast.error(`操作失败：${errorText(error)}`);
+  } finally {
+    favoriteBusy.value = false;
+  }
+}
+
+/** 音量只留图标，点开小面板再调；点面板外或窗口失焦即收起。 */
+const volumeOpen = ref(false);
+const volumeBox = ref<HTMLElement | null>(null);
+function onDocPointerDown(event: PointerEvent) {
+  if (volumeOpen.value && !volumeBox.value?.contains(event.target as Node)) volumeOpen.value = false;
+}
+function onWindowBlur() {
+  volumeOpen.value = false;
+}
+onMounted(() => {
+  window.addEventListener("pointerdown", onDocPointerDown, true);
+  window.addEventListener("blur", onWindowBlur);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("pointerdown", onDocPointerDown, true);
+  window.removeEventListener("blur", onWindowBlur);
+});
 
 function ratioFromEvent(event: PointerEvent): number {
   const element = bar.value;
@@ -44,12 +86,29 @@ function onPointerUp(event: PointerEvent) {
 }
 
 function onVolume(event: Event) {
-  player.setVolume(Number((event.target as HTMLInputElement).value) / 100);
+  const value = Number((event.target as HTMLInputElement).value) / 100;
+  player.setVolume(value);
+  // 拖动滑块到非零时同步记录，静音后恢复用它，不会跳回旧音量。
+  if (value > 0) lastVolume.value = value;
 }
+
+/** 静音记住上一次音量，再点按原音量恢复。 */
+const lastVolume = ref(state.volume || 0.8);
+function toggleMute() {
+  if (state.volume > 0) {
+    lastVolume.value = state.volume;
+    player.setVolume(0);
+  } else {
+    player.setVolume(lastVolume.value || 0.8);
+  }
+}
+
+const volumePercent = computed(() => Math.round(state.volume * 100));
 </script>
 
 <template>
   <footer class="bar">
+    <!-- 左：封面 + 曲目信息，封面仍是歌词入口 -->
     <div class="now">
       <button
         class="cover-btn"
@@ -70,37 +129,79 @@ function onVolume(event: Event) {
       </span>
     </div>
 
-    <div class="controls">
-      <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
-        <Icon name="prev" :size="18" />
-      </button>
-      <button class="play" :disabled="!current" title="播放 / 暂停" @click="player.toggle()">
-        <Icon :name="state.playing ? 'pause' : 'play'" :size="17" />
-      </button>
-      <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
-        <Icon name="next" :size="18" />
-      </button>
-    </div>
-
-    <div class="timeline">
-      <span class="time">{{ maskDuration(state.position * 1000) }}</span>
-      <div
-        ref="bar"
-        class="track"
-        @pointerdown="onPointerDown"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerUp"
-      >
-        <div class="fill" :style="{ width: progress * 100 + '%' }" />
-        <div class="knob" :style="{ left: progress * 100 + '%' }" />
+    <!-- 中：第一行控制按钮，第二行播放进度 -->
+    <div class="center">
+      <div class="controls">
+        <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
+          <Icon :name="modeIcon" :size="16" />
+        </button>
+        <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
+          <Icon name="prev" :size="18" />
+        </button>
+        <button class="play" :disabled="!current" title="播放 / 暂停" @click="player.toggle()">
+          <Icon :name="state.playing ? 'pause' : 'play'" :size="17" />
+        </button>
+        <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
+          <Icon name="next" :size="18" />
+        </button>
+        <div ref="volumeBox" class="volume-box">
+          <button
+            class="icon-btn"
+            :class="{ on: volumeOpen }"
+            :title="volumeOpen ? '收起音量' : '音量'"
+            @click="volumeOpen = !volumeOpen"
+          >
+            <Icon :name="state.volume > 0 ? 'volume' : 'mute'" :size="16" />
+          </button>
+          <div v-if="volumeOpen" class="volume-pop">
+            <button
+              class="mute-btn"
+              :title="state.volume > 0 ? '静音' : '取消静音'"
+              @click="toggleMute"
+            >
+              <Icon :name="state.volume > 0 ? 'volume' : 'mute'" :size="14" />
+            </button>
+            <input
+              class="slider"
+              type="range"
+              min="0"
+              max="100"
+              :value="volumePercent"
+              aria-label="音量"
+              @input="onVolume"
+            />
+            <span class="volume-num">{{ volumePercent }}%</span>
+          </div>
+        </div>
       </div>
-      <span class="time">{{ maskDuration(state.duration * 1000) }}</span>
+
+      <div class="timeline">
+        <span class="time">{{ maskDuration(state.position * 1000) }}</span>
+        <div
+          ref="bar"
+          class="track"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointercancel="onPointerUp"
+        >
+          <div class="fill" :style="{ width: progress * 100 + '%' }" />
+          <div class="knob" :style="{ left: progress * 100 + '%' }" />
+        </div>
+        <span class="time">{{ maskDuration(state.duration * 1000) }}</span>
+      </div>
     </div>
 
+    <!-- 右：收藏 + 音质 + 播放列表 -->
     <div class="right">
-      <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
-        <Icon :name="modeIcon" :size="16" />
+      <button
+        class="icon-btn fav"
+        :class="{ on: favorite }"
+        :disabled="!current || favoriteBusy"
+        :title="favorite ? '取消收藏' : '收藏'"
+        @click="toggleFavorite"
+      >
+        <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="16" />
       </button>
       <button
         class="pill"
@@ -112,34 +213,23 @@ function onVolume(event: Event) {
       <button
         class="icon-btn"
         :class="{ on: state.queueOpen }"
+        data-queue-toggle
         title="播放队列"
         @click="player.toggleQueue()"
       >
         <Icon name="list" :size="16" />
       </button>
-      <div class="volume">
-        <button class="icon-btn" title="静音" @click="player.setVolume(state.volume > 0 ? 0 : 0.8)">
-          <Icon :name="state.volume > 0 ? 'volume' : 'mute'" :size="16" />
-        </button>
-        <input
-          class="slider"
-          type="range"
-          min="0"
-          max="100"
-          :value="Math.round(state.volume * 100)"
-          aria-label="音量"
-          @input="onVolume"
-        />
-      </div>
     </div>
   </footer>
 </template>
 
 <style scoped>
+/* 左右等宽，中间列自然居中；控制区与进度条叠成两行。 */
 .bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 200px;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   width: 100%;
   height: var(--player-h);
   flex: none;
@@ -152,8 +242,6 @@ function onVolume(event: Event) {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 200px;
-  flex: none;
   min-width: 0;
 }
 
@@ -205,6 +293,7 @@ function onVolume(event: Event) {
 .meta {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
 }
 
@@ -215,6 +304,22 @@ function onVolume(event: Event) {
 .sub {
   font-size: 11px;
   color: var(--faint);
+}
+
+/* 已收藏常态就是强调色，不等 hover。特异性要高过 .icon-btn.on，
+   否则同为 0,2,0 时后写的 .icon-btn.on 会把颜色改回 var(--text)。 */
+.icon-btn.fav.on,
+.icon-btn.fav.on:hover {
+  color: var(--accent);
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .controls {
@@ -264,11 +369,57 @@ function onVolume(event: Event) {
   opacity: 0.3;
 }
 
+.volume-box {
+  position: relative;
+  display: flex;
+}
+
+.volume-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--muted);
+  background: var(--bg);
+  border-radius: var(--r-md);
+  box-shadow: var(--pop-shadow);
+  white-space: nowrap;
+  z-index: 30;
+}
+
+.mute-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+.mute-btn:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.volume-num {
+  font-size: 11px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  width: 30px;
+  text-align: right;
+}
+
 .timeline {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  width: 100%;
+  max-width: 380px;
   min-width: 120px;
 }
 
@@ -325,8 +476,8 @@ function onVolume(event: Event) {
 .right {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .pill {
@@ -342,14 +493,8 @@ function onVolume(event: Event) {
   color: var(--text);
 }
 
-.volume {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .slider {
-  width: 64px;
+  width: 84px;
   height: 3px;
   appearance: none;
   background: var(--line-strong);

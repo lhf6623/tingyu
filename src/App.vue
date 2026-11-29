@@ -210,10 +210,10 @@ onBeforeUnmount(() => {
           </KeepAlive>
         </main>
 
-        <QueuePane v-if="queueVisible" />
       </div>
 
       <PlayerBar />
+      <QueuePane v-if="queueVisible" />
     </div>
 
     <LyricsOverlay />
