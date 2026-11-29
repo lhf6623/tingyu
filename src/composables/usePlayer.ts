@@ -165,10 +165,9 @@ async function registerPlayerEvents() {
 let eventsReady: Promise<void> | undefined;
 function listenPlayerEvents(): Promise<void> {
   if (!eventsReady) {
-    eventsReady = registerPlayerEvents().catch(() => {
-      // 浏览器预览没有事件总线，允许后续重试。
-      eventsReady = undefined;
-    });
+    // 注册失败（例如纯浏览器预览没有 Tauri 事件总线）就保持已解析，不重试：
+    // 重试会把已经注册成功的监听再注册一遍，导致同一个事件被处理两次。
+    eventsReady = registerPlayerEvents().catch(() => undefined);
   }
   return eventsReady;
 }
