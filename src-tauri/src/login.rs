@@ -11,7 +11,7 @@ const LOGIN_LABEL: &str = "login";
 const WAIT_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 /// 完整登录链路：内置窗口走官方授权页 → 拦截 hms:// 回调 → 换账号令牌 → 换音乐会话。
-/// 官方页面跑在独立 webview 里，没有 IPC 权限，导航只放行华为账号相关域名。
+/// 官方页面跑在独立 webview 里，没有 IPC 权限，导航只放行平台账号相关域名。
 pub async fn run_login(app: &AppHandle, client: &Client) -> Result<Session, AppError> {
     let attempt = Attempt::new();
     let target = url::Url::parse(&attempt.authorize_url())

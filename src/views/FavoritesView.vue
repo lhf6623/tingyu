@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onActivated, onDeactivated, onMounted, ref, watch } from "vue";
 import TrackList from "../components/TrackList.vue";
+import Icon from "../components/Icon.vue";
 import { api, errorText, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { useLibrary } from "../composables/useLibrary";
@@ -95,7 +96,10 @@ function playAll() {
       <h2>我的收藏</h2>
       <span v-if="tracks.length" class="count">已加载 {{ tracks.length }} 首</span>
       <div class="spacer" />
-      <button class="ghost" :disabled="!tracks.length" @click="playAll">播放全部</button>
+      <button class="btn-primary" :disabled="!tracks.length" @click="playAll">
+        <Icon name="play" :size="14" />
+        播放全部
+      </button>
     </header>
 
     <TrackList
@@ -113,7 +117,7 @@ function playAll() {
       class="sentinel"
     >
       <span v-if="loading">加载中…</span>
-      <button v-else-if="loadError" class="retry" @click="load(false)">加载失败，点击重试</button>
+      <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
     </div>
   </section>
 </template>
@@ -144,22 +148,6 @@ function playAll() {
   flex: 1;
 }
 
-.ghost {
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--surface);
-  border-radius: var(--r-sm);
-  padding: 4px 12px;
-}
-
-.ghost:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.ghost:disabled {
-  opacity: 0.4;
-}
-
 .more {
   display: block;
   margin: 18px auto 0;
@@ -178,15 +166,6 @@ function playAll() {
   min-height: 44px;
   font-size: 12px;
   color: var(--faint);
-}
-
-.retry {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.retry:hover {
-  color: var(--text);
 }
 
 .hint {

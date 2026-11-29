@@ -21,7 +21,7 @@ const emit = defineEmits<{ playAll: [] }>();
       <p v-if="subtitle" class="sub ellipsis">{{ subtitle }}</p>
       <p v-if="meta" class="count">{{ meta }}</p>
     </div>
-    <button v-if="playable" class="play-all" @click="emit('playAll')">
+    <button v-if="playable" class="btn-primary" @click="emit('playAll')">
       <Icon name="play" :size="14" />
       播放全部
     </button>
@@ -66,17 +66,5 @@ const emit = defineEmits<{ playAll: [] }>();
   margin-top: 2px;
   font-size: 11px;
   color: var(--faint);
-}
-
-.play-all {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  font-size: 12px;
-  color: var(--bg);
-  background: var(--text);
-  border-radius: var(--r-md);
-  padding: 6px 14px;
 }
 </style>

@@ -31,6 +31,7 @@ const rootRef = ref<HTMLElement | null>(null);
 const items: { name: Route["name"]; label: string; icon: string }[] = [
   { name: "discover", label: "发现", icon: "spark" },
   { name: "favorites", label: "我的收藏", icon: "heart" },
+  { name: "history", label: "播放记录", icon: "clock" },
 ];
 
 // 详情页不属于任何主栏目，侧栏不高亮，避免看起来像跳到了「我的收藏」。

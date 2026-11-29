@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 pub const AUTHORIZE_ENDPOINT: &str = "https://oauth-login.platform.hicloud.com/oauth2/v3/authorize";
 pub const TOKEN_ENDPOINT: &str = "https://oauth-login.cloud.huawei.com/oauth2/v3/token";
 pub const MUSIC_ENDPOINT: &str = "https://api-drcn.music.dbankcloud.cn";
-/// 华为音乐官方 App 自身的 OAuth 身份，不是本项目注册的应用；仅供个人自用，不随产物分发。
+/// 音乐平台官方 App 自身的 OAuth 身份，不是本项目注册的应用；仅供个人自用，不随产物分发。
 pub const CLIENT_ID: &str = "101444301";
 pub const REDIRECT_URI: &str = "hms://redirect_uri";
 
@@ -113,7 +113,7 @@ fn urlencode(value: &str) -> String {
         .collect()
 }
 
-/// 登录窗口只允许访问华为账号相关域名，别的导航一律拦掉。
+/// 登录窗口只允许访问平台账号相关域名，别的导航一律拦掉。
 pub fn is_allowed_login_url(url: &url::Url) -> bool {
     if url.scheme() != "https" || url.username() != "" || url.password().is_some() || url.port().is_some()
     {

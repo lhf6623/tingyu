@@ -73,7 +73,7 @@ export type LyricLine = {
 export type LyricsDoc = {
   synced: boolean;
   lines: LyricLine[];
-  source?: "huawei" | "local";
+  source?: "online" | "local";
 };
 
 export type AppError = { kind: string; message: string; retryable: boolean; code?: string };

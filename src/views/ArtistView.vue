@@ -179,7 +179,7 @@ onBeforeUnmount(() => seen.clear());
 
     <div v-if="listError" class="error">
       <span>{{ tab === 'all' ? '专辑加载失败' : '加载失败' }}</span>
-      <button @click="tab === 'all' ? loadNextAlbum() : load()">重试</button>
+      <button class="btn-ghost" @click="tab === 'all' ? loadNextAlbum() : load()">重试</button>
     </div>
 
     <template v-else-if="tab === 'albums'">
@@ -274,11 +274,6 @@ onBeforeUnmount(() => seen.clear());
   padding: 24px 0;
   font-size: 12px;
   color: var(--faint);
-}
-
-.error button {
-  font-size: 12px;
-  color: var(--accent);
 }
 
 .block-title {

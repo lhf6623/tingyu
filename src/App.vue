@@ -9,6 +9,7 @@ import LyricsOverlay from "./components/LyricsOverlay.vue";
 import LoginView from "./components/LoginView.vue";
 import DiscoverView from "./views/DiscoverView.vue";
 import FavoritesView from "./views/FavoritesView.vue";
+import HistoryView from "./views/HistoryView.vue";
 import SearchView from "./views/SearchView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import PlaylistView from "./views/PlaylistView.vue";
@@ -36,6 +37,7 @@ let unlistenTray: (() => void) | undefined;
 const VIEWS = {
   discover: DiscoverView,
   favorites: FavoritesView,
+  history: HistoryView,
   search: SearchView,
   settings: SettingsView,
   playlist: PlaylistView,

@@ -85,7 +85,7 @@ function play(track: Track, index: number) {
       class="sentinel"
     >
       <span v-if="loading">加载中…</span>
-      <button v-else-if="loadError" class="retry" @click="load(false)">加载失败，点击重试</button>
+      <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
     </div>
   </section>
 </template>
@@ -104,12 +104,4 @@ function play(track: Track, index: number) {
   color: var(--faint);
 }
 
-.retry {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.retry:hover {
-  color: var(--text);
-}
 </style>

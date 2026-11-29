@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import { ref } from "vue";
+import TrackList from "../components/TrackList.vue";
+import Icon from "../components/Icon.vue";
+import { api, errorText, type Track } from "../api";
+import { usePlayer } from "../composables/usePlayer";
+import { useToast } from "../composables/useToast";
+
+const player = usePlayer();
+const { current } = player;
+const toast = useToast();
+
+const recent = ref<Track[]>([]);
+const loading = ref(false);
+const loaded = ref(false);
+const loadError = ref(false);
+
+async function loadRecent() {
+  if (loading.value) return;
+  loading.value = true;
+  loadError.value = false;
+  try {
+    recent.value = await api.recent();
+    loaded.value = true;
+  } catch (error) {
+    loadError.value = true;
+    toast.error(`加载播放记录失败：${errorText(error)}`);
+  } finally {
+    loading.value = false;
+  }
+}
+
+void loadRecent();
+
+function play(track: Track, index: number) {
+  player.playList(recent.value, index);
+}
+
+function playAll() {
+  if (recent.value.length) player.playList(recent.value, 0);
+}
+</script>
+
+<template>
+  <section class="page">
+    <header class="head">
+      <h2>播放记录</h2>
+      <span v-if="recent.length" class="count">{{ recent.length }} 首</span>
+      <div class="spacer" />
+      <button class="btn-ghost" :disabled="loading" @click="loadRecent">
+        {{ loading ? "加载中…" : "刷新" }}
+      </button>
+      <button class="btn-primary" :disabled="!recent.length" @click="playAll">
+        <Icon name="play" :size="14" />
+        播放全部
+      </button>
+    </header>
+
+    <p class="source">来自账号的最近播放，只读展示。</p>
+
+    <TrackList
+      :tracks="recent"
+      :current-id="current?.id"
+      :show-album="false"
+      :dense="true"
+      :loading="!loaded && loading"
+      empty-text="账号里还没有播放记录"
+      @play="play"
+    />
+
+    <div v-if="loadError && loaded" class="sentinel">
+      <button class="btn-ghost" @click="loadRecent">加载失败，点击重试</button>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.page {
+  padding-bottom: 24px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.head h2 {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.count {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.source {
+  font-size: 11px;
+  color: var(--faint);
+  margin-bottom: 12px;
+}
+
+.sentinel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+</style>

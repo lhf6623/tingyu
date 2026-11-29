@@ -54,7 +54,7 @@ const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 
       <template v-else>
         <div class="mark" />
-        <p class="desc">使用华为账号扫码登录，收听你已有权益的音乐。</p>
+        <p class="desc">扫码登录，收听你已有权益的音乐。</p>
 
         <ul class="features">
           <li>

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 export type Route =
   | { name: "discover" }
   | { name: "favorites" }
+  | { name: "history" }
   | { name: "search" }
   | { name: "settings" }
   | { name: "playlist"; id: string; kind: string; title: string; coverUrl?: string }
@@ -41,7 +42,7 @@ export function useNav() {
     route.value = next;
   }
 
-  /** 切换主栏目（发现/收藏/设置/搜索）也压栈，让返回按钮能逐页回退。 */
+  /** 切换主栏目（发现/收藏/播放记录/设置/搜索）也压栈，让返回按钮能逐页回退。 */
   function goRoot(next: Route) {
     go(next);
   }

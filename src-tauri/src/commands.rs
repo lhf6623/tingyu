@@ -377,7 +377,7 @@ async fn resolve_lyrics(
                     &format!("[{track_id}] 下载 {} 字节，解析 {} 行，synced={}", raw.len(), doc.lines.len(), doc.synced),
                 );
                 if doc.synced || !doc.lines.is_empty() {
-                    let doc = LyricsDoc { source: Some("huawei".into()), ..doc };
+                    let doc = LyricsDoc { source: Some("online".into()), ..doc };
                     state::write_lyrics(app, track_id, &doc);
                     return Some(doc);
                 }
@@ -390,7 +390,7 @@ async fn resolve_lyrics(
         let doc = lyrics::parse(&inline);
         lyrics_debug(app, &format!("[{track_id}] 内嵌歌词 {} 字符，解析 {} 行", inline.len(), doc.lines.len()));
         if doc.synced || !doc.lines.is_empty() {
-            let doc = LyricsDoc { source: Some("huawei".into()), ..doc };
+            let doc = LyricsDoc { source: Some("online".into()), ..doc };
             state::write_lyrics(app, track_id, &doc);
             return Some(doc);
         }
@@ -478,7 +478,7 @@ async fn resolve_lyrics_from_parts(
         if let Ok(raw) = state.client.fetch_text(address, lyrics::max_bytes()).await {
             let doc = lyrics::parse(&raw);
             if doc.synced || !doc.lines.is_empty() {
-                let doc = LyricsDoc { source: Some("huawei".into()), ..doc };
+                let doc = LyricsDoc { source: Some("online".into()), ..doc };
                 state::write_lyrics(app, track_id, &doc);
                 return Some(doc);
             }
@@ -487,7 +487,7 @@ async fn resolve_lyrics_from_parts(
     if !inline.is_empty() {
         let doc = lyrics::parse(inline);
         if doc.synced || !doc.lines.is_empty() {
-            let doc = LyricsDoc { source: Some("huawei".into()), ..doc };
+            let doc = LyricsDoc { source: Some("online".into()), ..doc };
             state::write_lyrics(app, track_id, &doc);
             return Some(doc);
         }
