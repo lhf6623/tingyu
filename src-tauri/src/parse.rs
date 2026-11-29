@@ -102,8 +102,23 @@ fn artists_from(value: &Value) -> Vec<Artist> {
                 .and_then(|v| v.as_array())
                 .map(|arr| arr.iter().filter_map(|i| text(Some(i))).collect())
                 .unwrap_or_default();
-            let id = if ids.len() == 1 { Some(ids[0].clone()) } else { None };
-            artists.push(Artist { id, name });
+            // 实测没有 artistNamePairs 时，artistName 是 "A/B/C"，artistID 是等长的 ID 数组。
+            // 只有两边数量对得上才拆，避免把名字里真的带斜杠的艺人切碎。
+            let names: Vec<String> = name
+                .split('/')
+                .map(|part| part.trim().to_string())
+                .filter(|part| !part.is_empty())
+                .collect();
+            if names.len() > 1 && names.len() == ids.len() {
+                artists = names
+                    .into_iter()
+                    .zip(ids)
+                    .map(|(name, id)| Artist { id: Some(id), name })
+                    .collect();
+            } else {
+                let id = if ids.len() == 1 { Some(ids[0].clone()) } else { None };
+                artists.push(Artist { id, name });
+            }
         }
     }
     artists
@@ -265,6 +280,7 @@ pub struct ArtistMeta {
     pub id: String,
     pub name: String,
     pub cover_url: Option<String>,
+    pub count: Option<f64>,
 }
 
 /// 1 歌曲、4 收藏歌单、5 自建歌单、7 榜单；其余类型保留但标 unknown，不猜语义。
@@ -383,10 +399,17 @@ pub fn artist_from(body: &Value) -> (ArtistMeta, Vec<Track>, Vec<AlbumCard>) {
     let info = detail.and_then(|d| d.get("artistInfo"));
     let artist = ArtistMeta {
         id: info
-            .and_then(|i| text(at(i, "artistCode").or_else(|| at(i, "artistID"))))
+            .and_then(|i| {
+                text(
+                    at(i, "artistCode")
+                        .or_else(|| at(i, "contentID"))
+                        .or_else(|| at(i, "artistID")),
+                )
+            })
             .unwrap_or_default(),
         name: info.and_then(|i| text(at(i, "artistName"))).unwrap_or_default(),
         cover_url: info.and_then(cover_from),
+        count: info.and_then(|i| numeric(at(i, "songNum").or_else(|| at(i, "onlineCount")))),
     };
     let albums = detail
         .map(|d| array_at(d, "albumSimpleInfos"))
@@ -417,6 +440,44 @@ pub fn artist_from(body: &Value) -> (ArtistMeta, Vec<Track>, Vec<AlbumCard>) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn artists_split_joined_name_with_matching_ids() {
+        let v = json!({
+            "artistName": "赵本山/赵大牛/球球",
+            "artistID": ["88143", "5317883", "284477"]
+        });
+        let artists = artists_from(&v);
+        assert_eq!(artists.len(), 3);
+        assert_eq!(artists[0].id.as_deref(), Some("88143"));
+        assert_eq!(artists[2].name, "球球");
+
+        // 数量对不上时保持整体，不把带斜杠的艺名硬拆。
+        let v = json!({ "artistName": "A/B", "artistID": ["1"] });
+        let artists = artists_from(&v);
+        assert_eq!(artists.len(), 1);
+        assert_eq!(artists[0].name, "A/B");
+    }
+
+    #[test]
+    fn artist_meta_reads_content_id_and_song_count() {
+        // 实测歌手详情里 id 在 contentID，总数是字符串 songNum，artistID 是空数组。
+        let v = json!({
+            "artistInfoEx": {
+                "artistInfo": {
+                    "contentID": "6478",
+                    "artistName": "周杰伦",
+                    "songNum": "471",
+                    "artistID": []
+                },
+                "songSimpleInfos": [],
+                "albumSimpleInfos": []
+            }
+        });
+        let (artist, _, _) = artist_from(&v);
+        assert_eq!(artist.id, "6478");
+        assert_eq!(artist.count, Some(471.0));
+    }
 
     #[test]
     fn duration_from_flat_field() {

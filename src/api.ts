@@ -60,7 +60,7 @@ export type AlbumMeta = {
 
 export type AlbumPage = { album: AlbumMeta; items: Track[]; nextStart: number; hasMore: boolean };
 
-export type ArtistMeta = { id: string; name: string; coverUrl?: string };
+export type ArtistMeta = { id: string; name: string; coverUrl?: string; count?: number };
 export type ArtistPage = { artist: ArtistMeta; items: Track[]; albums: AlbumCard[] };
 
 export type LyricSegment = { timeMs: number | null; text: string };

@@ -33,12 +33,8 @@ const items: { name: Route["name"]; label: string; icon: string }[] = [
   { name: "favorites", label: "我的收藏", icon: "heart" },
 ];
 
-const active = computed(() => {
-  const name = route.value.name;
-  // 专辑和歌手是从曲目点进去的，归到「我的收藏」下面。
-  if (name === "album" || name === "artist") return "favorites";
-  return name;
-});
+// 详情页不属于任何主栏目，侧栏不高亮，避免看起来像跳到了「我的收藏」。
+const active = computed(() => route.value.name);
 
 const currentPlaylistId = computed(() =>
   route.value.name === "playlist" ? route.value.id : "",

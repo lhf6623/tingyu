@@ -319,7 +319,8 @@ pub struct ArtistPage {
 #[tauri::command]
 pub async fn artist(state: State<'_, AppState>, artist_id: String) -> Result<ArtistPage, AppError> {
     // 歌手详情没有验证过分页，首版给有限列表，不做无限滚动。
-    let (artist, items, albums) = parse::artist_from(&state.client.artist(&artist_id, 30, 20).await?);
+    // 接口实测单次最多返回 100 首，且不支持 start 分页；超出上限会返回空响应。
+    let (artist, items, albums) = parse::artist_from(&state.client.artist(&artist_id, 100, 20).await?);
     Ok(ArtistPage { artist, items, albums })
 }
 
