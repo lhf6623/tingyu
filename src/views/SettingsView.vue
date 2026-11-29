@@ -56,6 +56,11 @@ function refreshData() {
   toast.info("已清空页面缓存，切换页面会重新加载");
 }
 
+/** 整个 WebView 重新加载，用于开发时拉取最新前端代码，免去重启应用。 */
+function reloadUI() {
+  window.location.reload();
+}
+
 async function clearCache() {
   try {
     const freed = await api.clearLyricsCache();
@@ -152,6 +157,10 @@ onMounted(() => void refreshCache());
         <div class="group">
           <h3>缓存</h3>
           <div class="row">
+            <span class="label">重新加载界面</span>
+            <button class="action" @click="reloadUI">重新加载</button>
+          </div>
+          <div class="row">
             <span class="label">刷新收藏与歌单</span>
             <button class="action" @click="refreshData">刷新</button>
           </div>
@@ -164,7 +173,7 @@ onMounted(() => void refreshCache());
             <button class="danger" @click="clearCache">清除</button>
           </div>
           <p class="note">
-            刷新会清空页面缓存，切换页面时重新拉取收藏、歌单和最近播放；歌词文本另按 90 天缓存，只存歌词和曲目标识，不含账号信息。
+            重新加载界面会刷新整个页面，用于更新前端代码；刷新只清空页面缓存，切换页面时重新拉取收藏、歌单和最近播放。歌词文本另按 90 天缓存，只存歌词和曲目标识，不含账号信息。
           </p>
         </div>
 
