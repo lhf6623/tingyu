@@ -1,7 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
-mod audio_test;
 mod auth;
 mod commands;
 mod login;
@@ -30,7 +29,7 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/// 托盘菜单里的播放控制交给前端执行：音频元素在 webview 里，Rust 侧碰不到。
+/// 托盘菜单里的播放控制交给前端执行：前端是唯一编排者，Rust 只负责出声与时钟。
 fn emit_player(app: &tauri::AppHandle, action: &str) {
     let _ = app.emit("tray-player", action);
 }
@@ -159,12 +158,11 @@ fn main() {
                 eprintln!("[tray] 托盘创建失败：{error}");
             }
 
-            // 控制中心的上一首/下一首：WKWebView 不会注册这两个命令，只能在原生层补。
+            // 系统媒体控制（封面 / 标题 / 6 个命令）由原生持有：音源也在 Rust 进程，
+            // 两者同进程是控制中心认这份 Now Playing 的前提。
             media::install(app.handle().clone());
 
             // 音频输出设备提前打开，省掉第一次播放时的设备初始化等待。
-            audio_test::warmup(app.handle());
-            // 主播放链路的设备同样预热：正式播放不再经过 WebView。
             player::warmup(app.handle());
 
             // 关闭窗口默认隐藏到托盘；关掉这个选项后恢复成直接退出。
@@ -207,10 +205,6 @@ fn main() {
             commands::save_state,
             commands::lyrics_cache_size,
             commands::clear_lyrics_cache,
-            media::now_playing_update,
-            media::now_playing_position,
-            media::now_playing_clear,
-            media::media_probe,
             player::player_load,
             player::player_pause,
             player::player_resume,
@@ -219,9 +213,6 @@ fn main() {
             player::player_set_volume,
             player::player_idle,
             player::player_queue_meta,
-            audio_test::audio_test_play,
-            audio_test::audio_test_step,
-            audio_test::audio_test_stop,
         ])
         .run(tauri::generate_context!())
         .expect("应用启动失败");

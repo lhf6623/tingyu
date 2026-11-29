@@ -518,3 +518,76 @@ pub fn player_queue_meta(app: AppHandle, seq: u64, queue_index: i64, queue_count
         let _ = send(Command::QueueMeta(seq, queue_index, queue_count));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse::{Album, Artist, Track};
+
+    fn track() -> Track {
+        Track {
+            id: "42".into(),
+            title: "晴天".into(),
+            artists: vec![
+                Artist {
+                    id: Some("a1".into()),
+                    name: "周杰伦".into(),
+                },
+                Artist {
+                    id: None,
+                    name: "五月天".into(),
+                },
+            ],
+            album: Some(Album {
+                id: "al1".into(),
+                title: "叶惠美".into(),
+            }),
+            cover_url: Some("https://image.tingmall.com/cover.jpg".into()),
+            duration_seconds: Some(269.0),
+            available: true,
+            favorite: false,
+        }
+    }
+
+    #[test]
+    fn now_playing_joins_artists_and_maps_queue_fields() {
+        let cur = Current {
+            track: track(),
+            queue_index: 2,
+            queue_count: 9,
+            duration: Some(269.0),
+        };
+        let info = now_playing(&cur, 12.5, true);
+        assert_eq!(info.title, "晴天");
+        assert_eq!(info.artist, "周杰伦 / 五月天");
+        assert_eq!(info.album, "叶惠美");
+        assert_eq!(info.duration, Some(269.0));
+        assert_eq!(info.position, Some(12.5));
+        assert!(info.playing);
+        assert_eq!(info.queue_count, Some(9));
+        assert_eq!(info.queue_index, Some(2));
+        assert_eq!(
+            info.cover_url.as_deref(),
+            Some("https://image.tingmall.com/cover.jpg")
+        );
+    }
+
+    #[test]
+    fn now_playing_omits_missing_album_cover_and_index() {
+        let mut raw = track();
+        raw.album = None;
+        raw.cover_url = None;
+        let cur = Current {
+            track: raw,
+            queue_index: -1,
+            queue_count: 0,
+            duration: None,
+        };
+        let info = now_playing(&cur, 0.0, false);
+        assert_eq!(info.album, "");
+        assert_eq!(info.cover_url, None);
+        assert_eq!(info.queue_count, None);
+        assert_eq!(info.queue_index, None);
+        assert!(!info.playing);
+    }
+}

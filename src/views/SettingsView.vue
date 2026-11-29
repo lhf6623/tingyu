@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api, errorText } from "../api";
 import { useCache } from "../composables/useCache";
 import { usePlayer, type PlayMode } from "../composables/usePlayer";
@@ -17,106 +17,6 @@ const cache = useCache();
 const { mode: themeMode, accent: themeAccent, setMode, setAccent } = useTheme();
 
 const cacheBytes = ref(0);
-
-/**
- * A 方案验证面板：用 Rust 的播放引擎播本地文件，确认「音源与 Now Playing 同进程」时
- * 控制中心能否拿到上一首/下一首。这是临时诊断，验证完就删。
- */
-const testPaths = ref(
-  [
-    "/Users/lhf/Documents/Github/tingyu/周杰伦-说好不哭 (with 五月天阿信).mp3",
-    "/Users/lhf/Documents/Github/tingyu/周杰伦-最伟大的作品.mp3",
-    "/Users/lhf/Documents/Github/tingyu/周杰伦-Mojito.mp3",
-  ].join("\n"),
-);
-const probe = ref({
-  title: null as string | null,
-  playing: false,
-  hits: 0,
-  lastCommand: "",
-  commandsEnabled: false,
-});
-
-async function refreshProbe() {
-  try {
-    probe.value = await api.mediaProbe();
-  } catch {
-    // 非 macOS 或命令未注册时保持上一次的值。
-  }
-}
-
-function playlistPaths(): string[] {
-  return testPaths.value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-async function playTest() {
-  try {
-    await api.audioTestPlay(playlistPaths().map((source) => ({ source })));
-    toast.info("已交给 Rust 播放引擎");
-    void refreshProbe();
-  } catch (error) {
-    toast.error(errorText(error));
-  }
-}
-
-/**
- * 线上素材：拿当前播放队列的前三首，逐个换出播放直链再交给 Rust。
- * 直链有时效，所以每次都现取，不做缓存。
- */
-async function playOnlineTest() {
-  const tracks = state.queue.slice(0, 3);
-  if (!tracks.length) {
-    toast.error("播放队列是空的，先在软件里播一首歌再试");
-    return;
-  }
-  try {
-    const items: { source: string; title: string; cover?: string }[] = [];
-    for (const track of tracks) {
-      const source = await api.playback(track.id, "standard");
-      items.push({
-        source: source.url,
-        title: track.title,
-        cover: track.coverUrl ?? undefined,
-      });
-    }
-    await api.audioTestPlay(items);
-    toast.info(`已交给 Rust 播放引擎（${items.length} 首线上音频）`);
-    void refreshProbe();
-  } catch (error) {
-    toast.error(errorText(error));
-  }
-}
-
-function stepTest(delta: number) {
-  void api.audioTestStep(delta);
-  void refreshProbe();
-}
-
-function stopTest() {
-  void api.audioTestStop();
-  void refreshProbe();
-}
-
-let probeTimer: number | undefined;
-function startProbe() {
-  stopProbe();
-  void refreshProbe();
-  probeTimer = window.setInterval(refreshProbe, 1000);
-}
-function stopProbe() {
-  if (probeTimer !== undefined) {
-    window.clearInterval(probeTimer);
-    probeTimer = undefined;
-  }
-}
-
-onMounted(startProbe);
-onActivated(startProbe);
-onDeactivated(stopProbe);
-onBeforeUnmount(stopProbe);
 
 const modeText = computed(() => {
   const map: Record<PlayMode, string> = {
@@ -274,44 +174,6 @@ onMounted(() => void refreshCache());
           </div>
           <p class="note">
             重新加载界面会刷新整个页面，用于更新前端代码；刷新只清空页面缓存，切换页面时重新拉取收藏、歌单和最近播放。歌词文本另按 90 天缓存，只存歌词和曲目标识，不含账号信息。
-          </p>
-        </div>
-
-        <div class="group">
-          <h3>媒体控制验证</h3>
-          <div class="row column">
-            <span class="label">本地文件（每行一个路径）</span>
-            <textarea v-model="testPaths" class="path-input" rows="3" spellcheck="false" />
-          </div>
-          <div class="row">
-            <span class="label">本地素材</span>
-            <span class="pair">
-              <button class="action" @click="playTest">播放</button>
-              <button class="action" @click="stepTest(-1)">上一首</button>
-              <button class="action" @click="stepTest(1)">下一首</button>
-              <button class="action" @click="stopTest">停止</button>
-            </span>
-          </div>
-          <div class="row">
-            <span class="label">线上素材（队列前 3 首）</span>
-            <button class="action" @click="playOnlineTest">用线上音频播放</button>
-          </div>
-          <div class="row">
-            <span class="label">系统曲目</span>
-            <span class="value static">{{ probe.title ?? "—" }}</span>
-          </div>
-          <div class="row">
-            <span class="label">命令已启用</span>
-            <span class="value static">{{ probe.commandsEnabled ? "是" : "否" }}</span>
-          </div>
-          <div class="row">
-            <span class="label">收到系统命令</span>
-            <span class="value static">
-              {{ probe.hits }} 次 · {{ probe.lastCommand || "—" }}
-            </span>
-          </div>
-          <p class="note">
-            点「播放」后声音由 Rust 进程直接输出，不再经过 WebView 的 &lt;audio&gt;。此时看控制中心是否出现上一首/下一首：出现即证明「音源与 Now Playing 必须同进程」的判断成立，可以把播放层整体搬过来；若仍只有 15 秒跳转，则要换用私有 MediaRemote API。点控制中心的按钮，上面的次数会增加即表示命令真的送达。
           </p>
         </div>
 
@@ -486,40 +348,6 @@ onMounted(() => void refreshCache());
 
 .action:hover {
   color: var(--text);
-}
-
-/* 媒体控制验证面板：两个按钮并排，路径输入占满右侧剩余宽度。 */
-.pair {
-  display: flex;
-  gap: 6px;
-}
-
-.path-input {
-  flex: 1;
-  min-width: 0;
-  margin-left: 14px;
-  padding: 5px 8px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--text);
-  background: var(--surface);
-  border-radius: var(--r-sm);
-  resize: vertical;
-}
-
-/* 多行路径要让标签独占一行，输入框吃满宽度。 */
-.row.column {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-}
-
-.row.column .path-input {
-  margin-left: 0;
-}
-
-.path-input:focus {
-  outline: 1px solid var(--line-strong);
 }
 
 .danger {

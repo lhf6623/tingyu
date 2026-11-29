@@ -1,20 +1,21 @@
 //! macOS 系统媒体控制（控制中心 / 媒体键）的原生实现。
 //!
-//! 为什么不是只补两个命令：WKWebView 的 Media Session 用的是它自己的 Now Playing 会话，
-//! 系统控制中心显示哪几个按钮由那个会话决定。旁路注册到 `MPRemoteCommandCenter` 的命令
-//! 即使 `enabled=true` 也不会出现在 UI 上（实测日志可证：注册成功、enabled=true，界面仍是
-//! 15 秒跳转）。
+//! 历史结论（见 .workbuddy/memory/2026-11-29.md）：WKWebView 里的 `<audio>` 出声时，
+//! 控制中心的按钮集 / 封面 / 标题全归 WebKit 的 Now Playing 会话；Rust 旁路注册
+//! `MPRemoteCommandCenter` 命令、写 `MPNowPlayingInfoCenter` 都进不了 UI（实测
+//! `enabled=true`，界面仍只有 15 秒跳转）。所以正式链路把音源也搬到 Rust（`player.rs`），
+//! 出声与 Now Playing 同进程，这里才能完整接管。
 //!
-//! 所以这里由 Rust 完整接管：自己写 `MPNowPlayingInfoCenter` 的 nowPlayingInfo 与
-//! playbackState、自己注册全部命令，前端只负责报「在放哪首、第几秒、是否在播」。
-//! 相应地前端不能再碰 `navigator.mediaSession`，否则两边抢同一个 Now Playing。
+//! 前端只负责队列编排与界面：不创建 `<audio>`、不碰 `navigator.mediaSession`；
+//! 曲目信息由 player.rs 在换歌 / 播放 / 暂停 / seek / 队列增删时调本模块写入。
+//! 进度靠 elapsed + rate 让系统自推算，绝不每 500ms 重设——XPC 传大对象会把封面挤掉。
 
 use serde::Deserialize;
 
 /// 前端监听的事件名。payload 形如 `{"action":"next"}` / `{"action":"seek","position":42.5}`。
 pub const MEDIA_COMMAND_EVENT: &str = "media-command";
 
-/// 当前曲目信息。字段对齐前端播放器，空值一律省略。
+/// 当前曲目信息。由播放引擎组装，字段对齐前端 Track，空值一律省略。
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NowPlaying {
@@ -36,7 +37,7 @@ pub struct NowPlaying {
     #[serde(default)]
     pub queue_index: Option<u64>,
     /// 封面地址。交给系统按 URL 自己加载（`initWithContentsOfURL:`），
-    /// 这是 WebKit 和 souvlaki 都在用的路径，比我们传解码后的图片对象可靠。
+    /// 这是 WebKit 走的路径，比我们传解码后的图片对象可靠。
     #[serde(default)]
     pub cover_url: Option<String>,
 }
@@ -49,8 +50,7 @@ pub fn install(app: tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn install(_app: tauri::AppHandle) {}
 
-/// 主播放引擎在换歌 / 队列变化时调用：整份重设 nowPlayingInfo。
-/// 曲目信息改由 Rust 内部持有，前端不再直接 invoke，避免两处各推一份产生时序竞争。
+/// 换歌 / 队列变化时调用：整份重设 nowPlayingInfo。
 pub(crate) fn set_track(app: &tauri::AppHandle, info: NowPlaying) {
     #[cfg(target_os = "macos")]
     imp::apply(app, info);
@@ -72,113 +72,6 @@ pub(crate) fn clear_info(app: &tauri::AppHandle) {
     imp::clear(app);
     #[cfg(not(target_os = "macos"))]
     let _ = app;
-}
-
-/// 换曲 / 播放状态变化时调用：整份重设 nowPlayingInfo。
-/// 兼容旧前端的薄封装，正式链路切过去之后连同验证面板一起删掉。
-#[tauri::command]
-pub fn now_playing_update(app: tauri::AppHandle, info: NowPlaying) {
-    set_track(&app, info);
-}
-
-/// 每秒一次：只更新进度，系统控制条的进度与拖动靠它。
-#[tauri::command]
-pub fn now_playing_position(app: tauri::AppHandle, position: f64, playing: bool) {
-    set_position(&app, position, playing);
-}
-
-/// 诊断用状态：设置页的测试面板直接展示这些，用来判断命令到底有没有被系统采纳。
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProbeState {
-    /// 当前推给系统的曲目名（None 表示现在没有曲目）
-    pub title: Option<String>,
-    pub playing: bool,
-    /// 系统发过来的命令累计次数
-    pub hits: u64,
-    /// 最近一条命令（next / previous / play / pause / toggle / seek）
-    pub last_command: String,
-    /// 注册后回读的 enabled 状态
-    pub commands_enabled: bool,
-}
-
-/// 把测试曲目的信息推给系统媒体控制。`duration` 决定控制中心显不显示进度条。
-pub fn apply_test_track(
-    app: &tauri::AppHandle,
-    title: &str,
-    index: usize,
-    total: usize,
-    duration: Option<f64>,
-    cover_url: Option<String>,
-) {
-    let info = NowPlaying {
-        title: title.to_string(),
-        artist: format!("Rust 播放引擎 · {}/{}", index + 1, total.max(1)),
-        album: "A 方案验证".into(),
-        duration,
-        position: Some(0.0),
-        playing: true,
-        queue_count: Some(total.max(1) as u64),
-        queue_index: Some(index as u64),
-        cover_url,
-    };
-    #[cfg(target_os = "macos")]
-    imp::apply(app, info);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, info);
-}
-
-/// 测试播放的进度：控制中心的进度条与时间显示靠它。
-/// `playing` 要照实传，否则暂停时推一次进度会把状态改回「播放中」。
-pub fn set_test_position(app: &tauri::AppHandle, position: f64, playing: bool) {
-    #[cfg(target_os = "macos")]
-    imp::apply_position(app, position, playing);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, position, playing);
-}
-
-/// 测试播放的播放/暂停状态变化。
-///
-/// 必须带上当前进度：系统的进度是靠「elapsed + rate」自己推算的，
-/// 我们只在状态切换时给一个准确锚点，之后不再反复 setNowPlayingInfo
-/// （那个调用要经 XPC 把封面等对象传给 mediaserverd，频繁调用会让封面传不过去）。
-pub fn set_test_playing(app: &tauri::AppHandle, playing: bool, position: f64) {
-    #[cfg(target_os = "macos")]
-    imp::apply_position(app, position, playing);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, playing, position);
-}
-
-/// 停止测试播放时把系统里的曲目撤掉。
-pub fn clear_test_track(app: &tauri::AppHandle) {
-    #[cfg(target_os = "macos")]
-    imp::clear(app);
-    #[cfg(not(target_os = "macos"))]
-    let _ = app;
-}
-
-#[tauri::command]
-pub fn media_probe() -> ProbeState {
-    #[cfg(target_os = "macos")]
-    {
-        imp::probe()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        ProbeState {
-            title: None,
-            playing: false,
-            hits: 0,
-            last_command: String::new(),
-            commands_enabled: false,
-        }
-    }
-}
-
-/// 清空队列时调用，把系统里的曲目一起撤掉。
-#[tauri::command]
-pub fn now_playing_clear(app: tauri::AppHandle) {
-    clear_info(&app);
 }
 
 #[cfg(target_os = "macos")]
@@ -213,27 +106,6 @@ mod imp {
 
     /// 最近一次推给系统的曲目，进度更新时在它的基础上改 elapsed。
     static LAST: Mutex<Option<NowPlaying>> = Mutex::new(None);
-    /// 进度回调的计数，用来把诊断日志降到每 5 秒一条。
-    static TICKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    /// 系统发过来的命令累计次数与最近一条，设置页的测试面板会读它。
-    static HITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static LAST_COMMAND: Mutex<String> = Mutex::new(String::new());
-    static COMMANDS_ENABLED: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
-
-    pub fn probe() -> super::ProbeState {
-        let info = LAST.lock().ok().and_then(|guard| guard.clone());
-        super::ProbeState {
-            title: info.as_ref().map(|item| item.title.clone()),
-            playing: info.map(|item| item.playing).unwrap_or(false),
-            hits: HITS.load(std::sync::atomic::Ordering::Relaxed),
-            last_command: LAST_COMMAND
-                .lock()
-                .map(|value| value.clone())
-                .unwrap_or_default(),
-            commands_enabled: COMMANDS_ENABLED.load(std::sync::atomic::Ordering::Relaxed),
-        }
-    }
 
     pub fn install(app: AppHandle) {
         let _ = app.clone().run_on_main_thread(move || unsafe { register(app) });
@@ -253,16 +125,9 @@ mod imp {
                 info.playing = playing;
             }
         }
-        // 每 5 秒读回一次系统里的 nowPlayingInfo：能看出我们的内容是被接受了、
-        // 还是被 WebKit 的音频会话覆盖掉。
-        let tick = TICKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let probe = tick % 5 == 0;
-        let _ = app.run_on_main_thread(move || unsafe {
+        let _ = app.run_on_main_thread(|| unsafe {
             if let Some(info) = LAST.lock().ok().and_then(|guard| guard.clone()) {
                 set_info(&info);
-            }
-            if probe {
-                dump_now_playing();
             }
         });
     }
@@ -272,21 +137,6 @@ mod imp {
             *guard = None;
         }
         let _ = app.run_on_main_thread(|| unsafe { clear_info() });
-    }
-
-    /// 只改播放态 + 进度锚点：控制中心的播放/暂停图标和进度推算都看这两个值。
-    #[allow(dead_code)]
-    pub fn set_playing(app: &AppHandle, playing: bool) {
-        if let Ok(mut guard) = LAST.lock() {
-            if let Some(info) = guard.as_mut() {
-                info.playing = playing;
-            }
-        }
-        let _ = app.run_on_main_thread(|| unsafe {
-            if let Some(info) = LAST.lock().ok().and_then(|guard| guard.clone()) {
-                set_info(&info);
-            }
-        });
     }
 
     unsafe fn register(app: AppHandle) {
@@ -320,10 +170,6 @@ mod imp {
             return;
         }
         let handler = RcBlock::new(move |_event: *mut AnyObject| -> isize {
-            HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if let Ok(mut last) = LAST_COMMAND.lock() {
-                *last = action.to_string();
-            }
             // 前端是唯一编排者：控制中心、托盘、UI 三个入口汇到同一组函数，
             // 切歌 / 暂停 / seek 才会和队列、歌词、播放历史上报保持一致。
             let _ = app.emit(MEDIA_COMMAND_EVENT, json!({ "action": action }));
@@ -332,17 +178,13 @@ mod imp {
         attach(command, &handler, action);
     }
 
-    /// 拖动进度条的命令要带目标位置。
+    /// 拖动进度条的命令要带目标位置（秒）。
     unsafe fn bind_seek(command: *mut AnyObject, app: AppHandle) {
         if command.is_null() {
             return;
         }
         let handler = RcBlock::new(move |event: *mut AnyObject| -> isize {
             let position: f64 = msg_send![event, positionTime];
-            HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if let Ok(mut last) = LAST_COMMAND.lock() {
-                *last = "seek".to_string();
-            }
             let _ = app.emit(
                 MEDIA_COMMAND_EVENT,
                 json!({ "action": "seek", "position": position }),
@@ -364,13 +206,10 @@ mod imp {
         }
         let _: () = msg_send![command, setEnabled: Bool::YES];
         let enabled: Bool = msg_send![command, isEnabled];
-        if enabled.as_bool() {
-            COMMANDS_ENABLED.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
+        eprintln!("[media] {label} 命令已注册：enabled={}", enabled.as_bool());
     }
 
-    /// nowPlayingInfo 的键名来自 MPMediaItemProperty* / MPNowPlayingInfoProperty*，
-    /// 它们在 SDK 里就是这些字符串字面量。
+    /// nowPlayingInfo 的键名来自 MPMediaItemProperty* / MPNowPlayingInfoProperty*。
     const K_TITLE: &str = "title";
     const K_ARTIST: &str = "artist";
     const K_ALBUM: &str = "albumTitle";
@@ -443,45 +282,10 @@ mod imp {
         let _: () = msg_send![center, setPlaybackState: state];
     }
 
-    /// 读回系统当前的 nowPlayingInfo，用于判断内容归属：是我们的还是 WebKit 的。
-    unsafe fn dump_now_playing() {
-        let Some(center_cls) = AnyClass::get(c"MPNowPlayingInfoCenter") else {
-            return;
-        };
-        let center: *mut AnyObject = msg_send![center_cls, defaultCenter];
-        if center.is_null() {
-            return;
-        }
-        let info: *mut AnyObject = msg_send![center, nowPlayingInfo];
-        let state: u64 = msg_send![center, playbackState];
-        if info.is_null() {
-            eprintln!("[media] nowPlayingInfo = nil (state={state})");
-            return;
-        }
-        let count: usize = msg_send![info, count];
-        let key = NSString::from_str("title");
-        let value: *mut AnyObject = msg_send![info, objectForKey: &*key];
-        let title = if value.is_null() {
-            "<缺少 title 键>".to_string()
-        } else {
-            let description: *mut AnyObject = msg_send![value, description];
-            let utf8: *const std::os::raw::c_char = msg_send![description, UTF8String];
-            if utf8.is_null() {
-                "<null>".to_string()
-            } else {
-                std::ffi::CStr::from_ptr(utf8).to_string_lossy().into_owned()
-            }
-        };
-        let artwork_key = NSString::from_str(K_ARTWORK);
-        let artwork_value: *mut AnyObject = msg_send![info, objectForKey: &*artwork_key];
-        let artwork = if artwork_value.is_null() { "nil" } else { "有" };
-        eprintln!("[media] nowPlayingInfo count={count} title={title} state={state} artwork={artwork}");
-    }
-
     /// 让 `NSImage` 自己按 URL 加载封面，再包成 `MPMediaItemArtwork`。
     ///
-    /// 走 URL 而不是「我们下载 + initWithData:」，是因为前者是 WebKit 和 souvlaki 都在用的
-    /// 路径：图片的解码与格式细节交给 AppKit，系统那边也是它认得的表示。
+    /// 走 URL 而不是「我们下载 + initWithData:」：图片的解码与格式细节交给 AppKit，
+    /// 系统那边也是它认得的表示。这一步是同步下载且跑在主线程，所以上面按 URL 做了缓存。
     unsafe fn artwork_from_url(url: &str) -> Option<Retained<AnyObject>> {
         if let Some(cached) = ARTWORK_CACHE.with(|cache| cache.borrow().get(url).cloned()) {
             return Some(cached);
@@ -496,8 +300,6 @@ mod imp {
         }
         let image_cls = AnyClass::get(c"NSImage")?;
         let alloc: *mut AnyObject = msg_send![image_cls, alloc];
-        // 注意：这一步是同步下载，且 set_info 跑在主线程。CDN 慢时会卡一下 UI，
-        // 但换来的是「系统按 URL 自己认得的格式解码」，比传 NSImage 对象可靠。
         let image: *mut AnyObject = msg_send![alloc, initWithContentsOfURL: ns_url];
         let image = match Retained::from_raw(image) {
             Some(image) => image,
@@ -523,7 +325,6 @@ mod imp {
                 return None;
             }
         };
-        eprintln!("[media] 封面 artwork 就绪，已放入 nowPlayingInfo");
         ARTWORK_CACHE.with(|cache| {
             let mut map = cache.borrow_mut();
             if map.len() >= 64 {
