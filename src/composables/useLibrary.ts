@@ -6,6 +6,8 @@ import type { Track } from "../api";
  * 收藏列表 / 搜索结果都带了该字段，所以不需要先拉一遍收藏全集。
  */
 const overrides = ref(new Map<string, boolean>());
+/** 收藏变更版本号：收藏页据此判断本地列表是否已过期。 */
+const version = ref(0);
 
 function isFavorite(track: Track): boolean {
   return overrides.value.get(track.id) ?? track.favorite ?? false;
@@ -13,8 +15,9 @@ function isFavorite(track: Track): boolean {
 
 function setFavorite(trackId: string, favorite: boolean) {
   overrides.value = new Map(overrides.value).set(trackId, favorite);
+  version.value += 1;
 }
 
 export function useLibrary() {
-  return { isFavorite, setFavorite };
+  return { isFavorite, setFavorite, version };
 }

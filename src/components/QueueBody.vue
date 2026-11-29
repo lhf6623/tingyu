@@ -5,6 +5,12 @@ import { usePlayer } from "../composables/usePlayer";
 
 const player = usePlayer();
 const { state } = player;
+
+/** 点非当前曲目切换，点当前曲目暂停/继续。 */
+function onPlayClick(index: number) {
+  if (index === state.cursor) void player.toggle();
+  else player.selectAt(index);
+}
 </script>
 
 <template>
@@ -21,9 +27,21 @@ const { state } = player;
         :key="`${track.id}-${index}`"
         class="row"
         :class="{ active: index === state.cursor }"
-        @click="player.selectAt(index)"
+        @click="onPlayClick(index)"
       >
-        <span class="idx">{{ String(index + 1).padStart(2, "0") }}</span>
+        <button
+          class="ctrl"
+          :class="{
+            current: index === state.cursor,
+            playing: index === state.cursor && state.playing,
+          }"
+          :title="index === state.cursor ? (state.playing ? '暂停' : '继续播放') : '播放'"
+          @click.stop="onPlayClick(index)"
+        >
+          <span v-if="index === state.cursor && state.playing" class="eq"><i /><i /><i /></span>
+          <span class="play"><Icon name="play" :size="12" /></span>
+          <span class="pause"><Icon name="pause" :size="12" /></span>
+        </button>
         <span class="meta">
           <span class="title ellipsis">{{ track.title }}</span>
           <span class="sub ellipsis">{{ artistText(track) || "未知艺人" }}</span>
@@ -78,21 +96,88 @@ const { state } = player;
   background: var(--bg);
 }
 
+.row.active {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+}
+
 .row.active .title {
   color: var(--accent);
+  font-weight: 600;
 }
 
-.idx {
+/* 队列没有封面，用小控制位承接同一套播放/暂停/当前状态语义 */
+.ctrl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 18px;
+  height: 18px;
   flex: none;
-  font-size: 11px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-.row.active .idx {
+.ctrl.current {
   color: var(--accent);
+}
+
+.ctrl .eq {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 11px;
+}
+
+.ctrl .eq i {
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--accent);
+  transform-origin: bottom;
+  animation: eq-bounce 0.9s ease-in-out infinite alternate;
+}
+
+.ctrl .eq i:nth-child(2) {
+  height: 65%;
+  animation-delay: -0.55s;
+}
+
+.ctrl .eq i:nth-child(3) {
+  height: 82%;
+  animation-delay: -0.28s;
+}
+
+@keyframes eq-bounce {
+  from { transform: scaleY(0.3); }
+  to { transform: scaleY(1); }
+}
+
+.ctrl .play,
+.ctrl .pause {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+.row:hover .ctrl .play,
+.ctrl.current:not(.playing) .play {
+  opacity: 1;
+}
+
+.row:hover .ctrl.playing .pause {
+  opacity: 1;
+}
+
+.row:hover .ctrl.playing .eq,
+.ctrl.playing:hover .play {
+  opacity: 0;
 }
 
 .meta {

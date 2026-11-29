@@ -5,4 +5,20 @@ import "./styles.css";
 
 // 挂载前先落主题属性，首屏不会按旧配色闪一下。
 initTheme();
+
+// 桌面应用不弹浏览器原生右键菜单（检查元素、返回等），列表里的自定义菜单照常触发。
+// 输入框/可编辑区域保留原生菜单，否则复制粘贴会很难用。
+window.addEventListener("contextmenu", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, textarea, [contenteditable]")) return;
+  event.preventDefault();
+});
+
+// 桌面应用里文字也不该被拖选成高亮；输入框例外，保留选字编辑。
+window.addEventListener("selectstart", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("input, textarea, [contenteditable]")) return;
+  event.preventDefault();
+});
+
 createApp(App).mount("#app");

@@ -1,35 +1,52 @@
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from "vue";
+import { onActivated, onDeactivated, onMounted, ref, watch } from "vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
+import { useLibrary } from "../composables/useLibrary";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
 
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
+const library = useLibrary();
 
 const tracks = ref<Track[]>([]);
 const loading = ref(false);
 const loadError = ref(false);
 const nextStart = ref(0);
 const hasMore = ref(false);
+/** 列表数据对应的收藏版本，用来判断被 KeepAlive 缓存期间有没有发生收藏变更。 */
+const loadedVersion = ref(-1);
+const active = ref(false);
+let firstActivation = true;
+let reloadQueued = false;
 
 async function load(reset: boolean) {
-  if (loading.value) return;
+  if (loading.value) {
+    // 请求途中又点了收藏：等当前请求结束再重拉，避免把过期结果当成最新。
+    if (reset) reloadQueued = true;
+    return;
+  }
   loading.value = true;
   loadError.value = false;
+  const version = library.version.value;
   try {
     const page = await api.favorites(reset ? 0 : nextStart.value, 50);
     tracks.value = reset ? page.items : [...tracks.value, ...page.items];
     nextStart.value = page.nextStart;
     hasMore.value = page.hasMore;
+    loadedVersion.value = version;
   } catch (error) {
     loadError.value = true;
     toast.error(`加载收藏失败：${errorText(error)}`);
   } finally {
     loading.value = false;
+  }
+  if (reloadQueued || library.version.value !== version) {
+    reloadQueued = false;
+    void load(true);
   }
 }
 
@@ -40,10 +57,28 @@ const { sentinel } = useInfiniteScroll(
 );
 
 onMounted(() => void load(true));
-// 页面被 KeepAlive 缓存后 onMounted 不会再跑；首次加载失败时回来要能自动重试。
 onActivated(() => {
-  if (!tracks.value.length && !loading.value) void load(true);
+  active.value = true;
+  // 首次挂载时 onMounted 已经发过请求，别重复拉。
+  if (firstActivation) {
+    firstActivation = false;
+    return;
+  }
+  // 从别的页面收藏/取消收藏后回来，按版本差刷新（失败过的页面 loadedVersion 仍是 -1，也会重试）。
+  if (loadedVersion.value !== library.version.value) void load(true);
 });
+onDeactivated(() => {
+  active.value = false;
+});
+
+// 在收藏页里取消收藏：立刻重拉，把这首歌从列表里移走。
+// 不在收藏页时只留版本差，下次进入再拉，避免无意义请求。
+watch(
+  () => library.version.value,
+  () => {
+    if (active.value) void load(true);
+  },
+);
 
 function play(track: Track, index: number) {
   player.playList(tracks.value, index);

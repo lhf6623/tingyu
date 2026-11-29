@@ -7,11 +7,10 @@ import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     tracks: Track[];
     currentId?: string;
-    showIndex?: boolean;
     showAlbum?: boolean;
     showDuration?: boolean;
     dense?: boolean;
@@ -19,7 +18,6 @@ withDefaults(
     loading?: boolean;
   }>(),
   {
-    showIndex: true,
     showAlbum: true,
     showDuration: true,
     dense: false,
@@ -33,6 +31,7 @@ const emit = defineEmits<{ play: [track: Track, index: number] }>();
 const toast = useToast();
 const nav = useNav();
 const player = usePlayer();
+const { state } = player;
 const library = useLibrary();
 const pending = ref(new Set<string>());
 const menu = ref<{ x: number; y: number; track: Track } | null>(null);
@@ -41,6 +40,27 @@ function openArtist(artist: Artist, event: MouseEvent) {
   event.stopPropagation();
   if (!artist.id) return;
   nav.go({ name: "artist", id: artist.id, title: artist.name });
+}
+
+/** 封面即播放键：当前曲目点一下暂停/继续，其它曲目用所在列表开始播放。 */
+function coverAction(track: Track, index: number) {
+  if (props.currentId === track.id) {
+    void player.toggle();
+    return;
+  }
+  emit("play", track, index);
+}
+
+/** 双击封面的第二下 click 不重复触发，避免播放两遍或暂停又恢复。 */
+let lastCoverClick: { id: string; at: number } | null = null;
+function onCoverClick(track: Track, index: number) {
+  const now = Date.now();
+  if (lastCoverClick?.id === track.id && now - lastCoverClick.at < 320) {
+    lastCoverClick = null;
+    return;
+  }
+  lastCoverClick = { id: track.id, at: now };
+  coverAction(track, index);
 }
 
 async function toggleFavorite(track: Track) {
@@ -115,23 +135,37 @@ onBeforeUnmount(() => {
       :key="`${track.id}-${index}`"
       class="row"
       :class="{ active: currentId === track.id }"
+      @dblclick="coverAction(track, index)"
       @contextmenu="openMenu(track, $event)"
     >
-      <span v-if="showIndex" class="slot">
-        <span class="idx">{{ String(index + 1).padStart(2, "0") }}</span>
-        <button class="go" title="播放" @click.stop="emit('play', track, index)">
-          <Icon name="play" :size="13" />
-        </button>
-      </span>
-      <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
-      <span v-else class="cover" />
+      <button
+        class="cover-btn"
+        :class="{
+          current: currentId === track.id,
+          playing: currentId === track.id && state.playing,
+        }"
+        :title="currentId === track.id ? (state.playing ? '暂停' : '继续播放') : '播放'"
+        @click.stop="onCoverClick(track, index)"
+        @dblclick.stop
+      >
+        <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
+        <span v-else class="cover placeholder"><Icon name="note" :size="15" /></span>
+        <span class="veil" />
+        <span v-if="currentId === track.id && state.playing" class="eq"><i /><i /><i /></span>
+        <span class="play"><Icon name="play" :size="16" /></span>
+        <span class="pause"><Icon name="pause" :size="16" /></span>
+      </button>
       <span class="meta">
         <span class="title ellipsis">{{ track.title }}</span>
         <span class="sub ellipsis">
           <template v-if="track.artists.length">
             <template v-for="(artist, at) in track.artists" :key="artist.id ?? at">
               <span v-if="at" class="sep"> / </span>
-              <span :class="{ link: !!artist.id }" @click="openArtist(artist, $event)">{{
+              <span
+                :class="{ link: !!artist.id }"
+                @click="openArtist(artist, $event)"
+                @dblclick.stop
+              >{{
                 artist.name
               }}</span>
             </template>
@@ -146,6 +180,7 @@ onBeforeUnmount(() => {
         :class="{ on: library.isFavorite(track), busy: pending.has(track.id) }"
         title="收藏 / 取消收藏"
         @click.stop="toggleFavorite(track)"
+        @dblclick.stop
       >
         <Icon :name="library.isFavorite(track) ? 'heart-filled' : 'heart'" :size="15" />
       </button>
@@ -169,75 +204,145 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 12px 9px 4px;
+  padding: 9px 12px 9px 8px;
   border-radius: var(--r-md);
   text-align: left;
   width: 100%;
 }
 
 .dense .row {
-  padding: 7px 12px 7px 4px;
+  padding: 7px 12px 7px 8px;
 }
 
 .row:hover {
   background: var(--surface);
 }
 
+/* 当前曲目整行染色，扫一眼就能定位，不只靠标题颜色 */
+.row.active {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+}
+
 .row.active .title {
   color: var(--accent);
+  font-weight: 600;
 }
 
-.slot {
+.row.active .sub {
+  color: var(--muted);
+}
+
+/* 封面本身就是播放键：非当前曲目 hover 出播放，当前曲目常驻状态、hover 出暂停 */
+.cover-btn {
   position: relative;
-  width: 24px;
-  height: 22px;
-  flex: none;
-}
-
-.idx,
-.go {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.idx {
-  font-size: 11px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.row.active .idx {
-  color: var(--accent);
-}
-
-.go {
-  opacity: 0;
-  color: var(--text);
-}
-
-.row:hover .go {
-  opacity: 1;
-}
-
-.row:hover .idx {
-  opacity: 0;
-}
-
-.cover {
   width: 32px;
   height: 32px;
   flex: none;
+  padding: 0;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.dense .cover-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.cover {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: var(--r-sm);
   background: var(--surface);
   object-fit: cover;
 }
 
-.dense .cover {
-  width: 28px;
-  height: 28px;
+.cover.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--faint);
+}
+
+.veil,
+.cover-btn .eq,
+.play,
+.pause {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.veil {
+  background: rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+/* 播放中的封面保持一层薄暗，白色彩条在浅色封面上也看得清 */
+.cover-btn.playing .veil {
+  opacity: 0.35;
+}
+
+.cover-btn:hover .veil,
+.cover-btn.current:not(.playing) .veil {
+  opacity: 1;
+}
+
+.cover-btn .eq {
+  align-items: flex-end;
+  gap: 2px;
+  padding-bottom: 8px;
+}
+
+.cover-btn .eq i {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: #fff;
+  transform-origin: bottom;
+  animation: eq-bounce 0.9s ease-in-out infinite alternate;
+}
+
+.cover-btn .eq i:nth-child(2) {
+  height: 8px;
+  animation-delay: -0.55s;
+}
+
+.cover-btn .eq i:nth-child(3) {
+  height: 10px;
+  animation-delay: -0.28s;
+}
+
+@keyframes eq-bounce {
+  from { transform: scaleY(0.3); }
+  to { transform: scaleY(1); }
+}
+
+.play,
+.pause {
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.cover-btn:hover .play,
+.cover-btn.current:not(.playing) .play {
+  opacity: 1;
+}
+
+.cover-btn.playing:hover .pause {
+  opacity: 1;
+}
+
+.cover-btn.playing:hover .eq,
+.cover-btn.playing:hover .play {
+  opacity: 0;
 }
 
 .meta {

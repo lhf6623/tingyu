@@ -119,12 +119,22 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
       <button
         v-for="playlist in playlists"
         :key="playlist.id"
-        class="pitem ellipsis"
+        class="pitem"
         :class="{ active: currentPlaylistId === playlist.id }"
         :title="playlist.title"
         @click="openPlaylist(playlist)"
       >
-        {{ playlist.title }}
+        <img
+          v-if="playlist.coverUrl"
+          class="pcover"
+          :src="playlist.coverUrl"
+          alt=""
+          loading="lazy"
+        />
+        <span v-else class="pcover placeholder">
+          <Icon name="note" :size="12" />
+        </span>
+        <span class="ptitle ellipsis">{{ playlist.title }}</span>
       </button>
       <div v-if="!playlists.length" class="pempty">
         {{ props.authenticated ? (playlistsLoading ? "加载中…" : "还没有歌单") : "登录后显示" }}
@@ -237,15 +247,37 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 }
 
 .pitem {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: calc(100% - 16px);
   margin: 0 8px;
   text-align: left;
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   color: var(--muted);
   border-radius: var(--r-sm);
   transition: background 0.13s ease, color 0.13s ease;
+}
+
+.pcover {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--surface);
+}
+
+.pcover.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--faint);
+}
+
+.ptitle {
+  min-width: 0;
 }
 
 .pitem:hover {

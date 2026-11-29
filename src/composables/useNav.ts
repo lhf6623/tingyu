@@ -15,9 +15,27 @@ const backStack = ref<Route[]>([]);
 /** 前进栈：被返回操作让出的页面，前进时按后进先出取回。 */
 const forwardStack = ref<Route[]>([]);
 
+/** 路由身份：主栏目按 name，详情页按 name + id（与 App.vue 的缓存 key 规则一致）。 */
+function routeKey(value: Route): string {
+  switch (value.name) {
+    case "playlist":
+    case "album":
+    case "artist":
+      return `${value.name}:${value.id}`;
+    default:
+      return value.name;
+  }
+}
+
 export function useNav() {
   /** 新导航会截断前进历史，和浏览器的地址栏行为一致。 */
   function go(next: Route) {
+    // 点当前页不写历史：否则重复点侧栏栏目/歌单会一直压栈，且无意义地清空前进栈。
+    if (routeKey(route.value) === routeKey(next)) {
+      // 同一页附带的标题、封面等数据仍同步，但历史记录保持原样。
+      route.value = next;
+      return;
+    }
     backStack.value.push(route.value);
     forwardStack.value = [];
     route.value = next;
