@@ -106,7 +106,12 @@ function playAll() {
       @play="play"
     />
 
-    <div v-if="hasMore || loading" ref="sentinel" class="sentinel">
+    <!-- 首屏由 TrackList 显示加载中，这里只管翻页/重试，避免两处同时出现 -->
+    <div
+      v-if="loadError || hasMore || (loading && tracks.length)"
+      ref="sentinel"
+      class="sentinel"
+    >
       <span v-if="loading">加载中…</span>
       <button v-else-if="loadError" class="retry" @click="load(false)">加载失败，点击重试</button>
     </div>

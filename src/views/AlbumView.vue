@@ -44,8 +44,8 @@ function artistLine(meta: AlbumMeta | null): string {
 <template>
   <section class="page">
     <DetailHeader
-      :cover-url="album?.coverUrl ?? coverUrl"
-      :title="album?.title ?? title"
+      :cover-url="album?.coverUrl || coverUrl"
+      :title="album?.title || title"
       :subtitle="artistLine(album)"
       :meta="album?.count ? `${album.count} 首` : tracks.length ? `${tracks.length} 首` : ''"
       :playable="tracks.length > 0"

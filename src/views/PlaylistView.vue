@@ -77,7 +77,13 @@ function play(track: Track, index: number) {
       @play="play"
     />
 
-    <div v-if="hasMore || loading" ref="sentinel" class="sentinel">
+    <!-- 首屏空列表由 TrackList 自己显示「加载中」，这里只负责翻页/重试，
+         否则首屏 loading=true 时两处会各显示一个。 -->
+    <div
+      v-if="loadError || hasMore || (loading && tracks.length)"
+      ref="sentinel"
+      class="sentinel"
+    >
       <span v-if="loading">加载中…</span>
       <button v-else-if="loadError" class="retry" @click="load(false)">加载失败，点击重试</button>
     </div>

@@ -16,6 +16,8 @@ const props = withDefaults(
     dense?: boolean;
     emptyText?: string;
     loading?: boolean;
+    /** 歌手页里艺人就是当前歌手，点自己没意义，关掉跳转。 */
+    linkArtists?: boolean;
   }>(),
   {
     showAlbum: true,
@@ -23,6 +25,7 @@ const props = withDefaults(
     dense: false,
     emptyText: "这里还没有歌曲",
     loading: false,
+    linkArtists: true,
   },
 );
 
@@ -38,7 +41,7 @@ const menu = ref<{ x: number; y: number; track: Track } | null>(null);
 
 function openArtist(artist: Artist, event: MouseEvent) {
   event.stopPropagation();
-  if (!artist.id) return;
+  if (!props.linkArtists || !artist.id) return;
   nav.go({ name: "artist", id: artist.id, title: artist.name });
 }
 
@@ -162,7 +165,7 @@ onBeforeUnmount(() => {
             <template v-for="(artist, at) in track.artists" :key="artist.id ?? at">
               <span v-if="at" class="sep"> / </span>
               <span
-                :class="{ link: !!artist.id }"
+                :class="{ link: props.linkArtists && !!artist.id }"
                 @click="openArtist(artist, $event)"
                 @dblclick.stop
               >{{

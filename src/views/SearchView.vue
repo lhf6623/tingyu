@@ -67,7 +67,8 @@ function play(track: Track, index: number) {
         @play="play"
       />
 
-      <div v-if="hasMore || loading" ref="sentinel" class="sentinel">
+      <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
+      <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
         <span v-if="loading">加载中…</span>
       </div>
     </template>

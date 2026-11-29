@@ -379,16 +379,41 @@ pub fn album_from(body: &Value) -> (AlbumMeta, Vec<Track>, usize) {
     let info = detail.and_then(|d| d.get("albumInfo"));
     let songs = detail.map(|d| array_at(d, "songSimpleInfos")).unwrap_or(&Value::Null);
     let count = songs.as_array().map(|a| a.len()).unwrap_or(0);
+    // 实测专辑详情字段是 contentID/contentName，艺人在 artistSimpleInfos（不是 albumCode/albumName/artistName）。
+    let artists: Vec<Artist> = info
+        .and_then(|i| at(i, "artistSimpleInfos"))
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|entry| {
+                    let name = text(at(entry, "contentName").or_else(|| at(entry, "artistName")))?;
+                    Some(Artist {
+                        id: text(at(entry, "contentID").or_else(|| at(entry, "artistID"))),
+                        name,
+                    })
+                })
+                .collect::<Vec<Artist>>()
+        })
+        .unwrap_or_else(|| {
+            // 老接口没有 artistSimpleInfos 时，退回 artistName（可能是 "A/B" + ID 数组）。
+            info.map(artists_from).unwrap_or_default()
+        });
     let album = AlbumMeta {
         id: info
-            .and_then(|i| text(at(i, "albumCode").or_else(|| at(i, "albumID"))))
+            .and_then(|i| {
+                text(
+                    at(i, "albumCode")
+                        .or_else(|| at(i, "contentID"))
+                        .or_else(|| at(i, "albumID")),
+                )
+            })
             .unwrap_or_default(),
-        title: info.and_then(|i| text(at(i, "albumName"))).unwrap_or_default(),
+        title: info
+            .and_then(|i| text(at(i, "albumName").or_else(|| at(i, "contentName"))))
+            .unwrap_or_default(),
         cover_url: info.and_then(cover_from),
-        artists: info
-            .and_then(|i| text(at(i, "artistName")))
-            .map(|name| vec![Artist { id: None, name }])
-            .unwrap_or_default(),
+        artists,
         count: info.and_then(|i| numeric(at(i, "songCount").or_else(|| at(i, "totalCount")))),
     };
     (album, tracks_from(songs), count)
@@ -418,13 +443,20 @@ pub fn artist_from(body: &Value) -> (ArtistMeta, Vec<Track>, Vec<AlbumCard>) {
             items
                 .iter()
                 .filter_map(|entry| {
-                    let id = text(at(entry, "albumCode").or_else(|| at(entry, "albumID")))?;
-                    let title = text(at(entry, "albumName"))?;
+                    // 实测歌手详情里的专辑只有 contentID/contentName/totalCount，没有 albumCode。
+                    let id = text(
+                        at(entry, "albumCode")
+                            .or_else(|| at(entry, "contentID"))
+                            .or_else(|| at(entry, "albumID")),
+                    )?;
+                    let title = text(
+                        at(entry, "albumName").or_else(|| at(entry, "contentName")),
+                    )?;
                     Some(AlbumCard {
                         id,
                         title,
                         cover_url: cover_from(entry),
-                        count: numeric(at(entry, "songCount")),
+                        count: numeric(at(entry, "songCount").or_else(|| at(entry, "totalCount"))),
                     })
                 })
                 .collect()
@@ -477,6 +509,50 @@ mod tests {
         let (artist, _, _) = artist_from(&v);
         assert_eq!(artist.id, "6478");
         assert_eq!(artist.count, Some(471.0));
+    }
+
+    #[test]
+    fn artist_albums_read_content_id_fields() {
+        // 实测歌手详情的专辑条目只有 contentID/contentName/totalCount。
+        let v = json!({
+            "artistInfoEx": {
+                "artistInfo": { "contentID": "6478", "artistName": "周杰伦", "songNum": "471" },
+                "songSimpleInfos": [],
+                "albumSimpleInfos": [
+                    { "contentID": "35239276", "contentName": "太阳之子", "totalCount": "13" }
+                ]
+            }
+        });
+        let (_, _, albums) = artist_from(&v);
+        assert_eq!(albums.len(), 1);
+        assert_eq!(albums[0].id, "35239276");
+        assert_eq!(albums[0].title, "太阳之子");
+        assert_eq!(albums[0].count, Some(13.0));
+    }
+
+    #[test]
+    fn album_from_reads_content_id_fields() {
+        // 实测专辑详情只有 contentID/contentName，艺人在 artistSimpleInfos。
+        let v = json!({
+            "albumInfoEx": {
+                "albumInfo": {
+                    "contentID": "35239276",
+                    "contentName": "太阳之子",
+                    "totalCount": "13",
+                    "artistSimpleInfos": [
+                        { "contentID": "6478", "contentName": "周杰伦" }
+                    ]
+                },
+                "songSimpleInfos": []
+            }
+        });
+        let (album, _, _) = album_from(&v);
+        assert_eq!(album.id, "35239276");
+        assert_eq!(album.title, "太阳之子");
+        assert_eq!(album.count, Some(13.0));
+        assert_eq!(album.artists.len(), 1);
+        assert_eq!(album.artists[0].name, "周杰伦");
+        assert_eq!(album.artists[0].id.as_deref(), Some("6478"));
     }
 
     #[test]
