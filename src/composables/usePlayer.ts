@@ -261,8 +261,9 @@ function playNext(track: Track) {
   scheduleSave();
 }
 
-function appendToQueue(track: Track) {
-  if (state.queue.some((item) => item.id === track.id)) return;
+/** 返回是否真的加进去了：已在队列时不动，调用方据此给出准确的提示。 */
+function appendToQueue(track: Track): boolean {
+  if (state.queue.some((item) => item.id === track.id)) return false;
   state.queue.push(track);
   if (state.cursor < 0) {
     void loadAndPlay(state.queue.length - 1);
@@ -270,6 +271,7 @@ function appendToQueue(track: Track) {
     rebuildShuffle(state.cursor);
   }
   scheduleSave();
+  return true;
 }
 
 function advance(auto: boolean): number | null {

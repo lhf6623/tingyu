@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import { api, errorText, formatDuration, type Artist, type Track } from "../api";
 import { useLibrary } from "../composables/useLibrary";
@@ -96,6 +96,16 @@ function closeMenu() {
   menu.value = null;
 }
 
+/**
+ * 右键那首歌是否已经在播放队列里。
+ * 已在队列就不显示「加入队列」——点了也只会被去重逻辑静默忽略，摆在那儿是误导。
+ */
+const menuTrackInQueue = computed(() => {
+  const step = menu.value;
+  if (!step) return false;
+  return state.queue.some((item) => item.id === step.track.id);
+});
+
 function queueNext() {
   if (!menu.value) return;
   player.playNext(menu.value.track);
@@ -105,8 +115,9 @@ function queueNext() {
 
 function queueAppend() {
   if (!menu.value) return;
-  player.appendToQueue(menu.value.track);
-  toast.info(`已加入队列：${menu.value.track.title}`);
+  // 菜单开着时队列也可能变（比如别的页面在播），按实际结果提示。
+  const added = player.appendToQueue(menu.value.track);
+  toast.info(added ? `已加入队列：${menu.value.track.title}` : "这首歌已经在队列里了");
   closeMenu();
 }
 
@@ -191,7 +202,7 @@ onBeforeUnmount(() => {
 
     <div v-if="menu" class="ctx" :style="{ left: menu.x + 'px', top: menu.y + 'px' }">
       <button @click="queueNext">下一首播放</button>
-      <button @click="queueAppend">加入队列</button>
+      <button v-if="!menuTrackInQueue" @click="queueAppend">加入队列</button>
     </div>
   </div>
 </template>
