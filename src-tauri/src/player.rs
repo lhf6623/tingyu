@@ -1,0 +1,541 @@
+//! 主播放引擎：出声的进程与持有 Now Playing 的进程必须是同一个。
+//!
+//! 之前 WKWebView 里的 `<audio>` 出声时，控制中心的按钮集 / 封面 / 标题全归 WebKit 的
+//! Now Playing 会话，Rust 旁路注册的命令与写的字典都进不了 UI。所以正式链路里音频解码与
+//! 输出全部在 Rust，前端只负责队列编排与界面，不再创建 `<audio>`、不碰 `navigator.mediaSession`。
+//!
+//! 已验证的实现约束（改动前先读 .workbuddy/memory/2026-11-29.md）：
+//! - `stream-download` 的下载任务与 `Decoder::build()` 会抢同一个 tokio worker，后者是同步
+//!   阻塞的（等首字节 + format probe），必须放进 `spawn_blocking`，否则互相等死不出声。
+//! - `Decoder::builder().with_seekable(true).with_byte_len(...)`：缺 byte_len 会被判定成
+//!   「不可 seek」，控制中心的进度条拖不动。
+//! - 音频设备只能在专用线程里创建并常驻，用 channel 投命令（`OutputStream` 不能跨线程移动）。
+//! - 切歌一律重新打开素材：`Decoder` 拿走 source 的所有权，缓存一个用过的 source 播不出来。
+//! - nowPlayingInfo 靠 elapsed + rate 让系统自己推算，只在换歌 / 播放 / 暂停 / seek 时重设；
+//!   每 500ms 推一次会经 XPC 传大对象，把封面挤掉。
+//!
+//! 状态所有权：队列 / 播放模式 / 音质 / 音量 / 歌词 / 历史上报在前端；这里只持有音频设备、
+//! Sink、播放时钟和当前曲目元数据。前端是唯一编排者，系统媒体命令也由它统一分发回来。
+
+use std::io::{Read, Seek};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Mutex, OnceLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rodio::Source as _;
+use serde::{Deserialize, Serialize};
+use stream_download::storage::temp::TempStorageProvider;
+use stream_download::{Settings, StreamDownload};
+use tauri::{AppHandle, Emitter};
+
+use crate::media::{self, NowPlaying};
+use crate::parse::Track;
+
+/// 前端时钟的推送间隔。歌词按秒对齐，250ms 足够；系统控制条不靠它推进。
+const TICK: Duration = Duration::from_millis(250);
+/// 开播后这段时间内不判断「播完」，避免首播尚未产出数据时 `sink.empty()` 误报。
+const MIN_PLAY: Duration = Duration::from_millis(800);
+/// 至少真的播出半秒才允许判 ended，挡住流中断被当成「播完」而自动跳下一首。
+const MIN_POSITION: f64 = 0.5;
+
+pub const EVENT_READY: &str = "player-ready";
+pub const EVENT_TICK: &str = "player-tick";
+pub const EVENT_ENDED: &str = "player-ended";
+pub const EVENT_ERROR: &str = "player-error";
+
+/// 每次换歌 / 停止 / 恢复现场都会自增。在途的 prepare 和过期事件都靠它丢弃：
+/// 快速连点切歌时，`spawn_blocking` 的完成顺序不一定等于发起顺序。
+static CURRENT_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn claim(seq: u64) {
+    CURRENT_SEQ.store(seq, Ordering::SeqCst);
+}
+
+fn is_current(seq: u64) -> bool {
+    CURRENT_SEQ.load(Ordering::SeqCst) == seq
+}
+
+/// 换歌请求。`url` 由前端 `api.playback` 现取，直链有时效所以不缓存。
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadRequest {
+    pub seq: u64,
+    pub track: Track,
+    pub url: String,
+    /// 解码器拿不到时长时的回退值（服务端 songInfo.duration）。
+    #[serde(default)]
+    pub duration_hint: Option<f64>,
+    /// 0-based；-1 表示没有当前曲。
+    #[serde(default = "default_index")]
+    pub queue_index: i64,
+    #[serde(default)]
+    pub queue_count: u64,
+    #[serde(default = "default_volume")]
+    pub volume: f64,
+}
+
+fn default_index() -> i64 {
+    -1
+}
+
+fn default_volume() -> f64 {
+    0.8
+}
+
+/// 冷启动恢复：只把曲目推给控制中心显示成暂停态，不打开音频流、不出声。
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleRequest {
+    pub seq: u64,
+    pub track: Track,
+    #[serde(default = "default_index")]
+    pub queue_index: i64,
+    #[serde(default)]
+    pub queue_count: u64,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackState {
+    pub seq: u64,
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub playing: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorEvent {
+    pub seq: u64,
+    pub message: String,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct EndedEvent {
+    pub seq: u64,
+}
+
+/// `dyn Read + Seek` 不能直接做 trait object（只能有一个非 auto trait），包一层 supertrait。
+trait AudioSource: Read + Seek {}
+impl<T: Read + Seek> AudioSource for T {}
+type BoxedSource = Box<dyn AudioSource + Send + Sync>;
+
+/// 已经建好解码器的曲目，由 `spawn_blocking` 产出，交给音频线程 append。
+struct Prepared {
+    seq: u64,
+    track: Track,
+    queue_index: i64,
+    queue_count: u64,
+    volume: f32,
+    duration: Option<f64>,
+    decoder: rodio::Decoder<BoxedSource>,
+}
+
+/// 音频线程里保存的当前曲目，用来在状态变化时重设 nowPlayingInfo。
+struct Current {
+    track: Track,
+    queue_index: i64,
+    queue_count: u64,
+    duration: Option<f64>,
+}
+
+enum Command {
+    Load(Prepared),
+    Pause(u64),
+    Resume(u64),
+    Seek(u64, f64),
+    Stop(u64),
+    SetVolume(f32),
+    /// 队列增删后更新「第 N / M 首」。
+    QueueMeta(u64, i64, u64),
+}
+
+static SENDER: OnceLock<Mutex<Sender<Command>>> = OnceLock::new();
+
+fn sender(app: &AppHandle) -> &'static Mutex<Sender<Command>> {
+    SENDER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<Command>();
+        let app = app.clone();
+        thread::spawn(move || run(rx, app));
+        Mutex::new(tx)
+    })
+}
+
+fn send(command: Command) -> Result<(), String> {
+    SENDER
+        .get()
+        .ok_or_else(|| "音频线程尚未启动".to_string())?
+        .lock()
+        .map_err(|_| "音频线程不可用".to_string())?
+        .send(command)
+        .map_err(|error| error.to_string())
+}
+
+/// 启动时预热：把输出设备先打开，省掉首次播放的设备初始化时间。
+pub fn warmup(app: &AppHandle) {
+    let _ = sender(app);
+}
+
+fn now_playing(cur: &Current, position: f64, playing: bool) -> NowPlaying {
+    NowPlaying {
+        title: cur.track.title.clone(),
+        artist: cur
+            .track
+            .artists
+            .iter()
+            .map(|artist| artist.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" / "),
+        album: cur
+            .track
+            .album
+            .as_ref()
+            .map(|album| album.title.as_str())
+            .unwrap_or("")
+            .to_string(),
+        duration: cur.duration,
+        position: Some(position),
+        playing,
+        queue_count: (cur.queue_count > 0).then_some(cur.queue_count),
+        queue_index: (cur.queue_index >= 0).then_some(cur.queue_index as u64),
+        cover_url: cur.track.cover_url.clone(),
+    }
+}
+
+/// 音频设备线程：唯一持有 `OutputStream` 与 `Sink` 的地方。
+fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
+    let stream = match rodio::OutputStreamBuilder::open_default_stream() {
+        Ok(stream) => stream,
+        Err(error) => {
+            eprintln!("[player] 打开音频输出失败：{error}");
+            return;
+        }
+    };
+
+    let mut sink: Option<rodio::Sink> = None;
+    let mut current: Option<Current> = None;
+    let mut started_at: Option<Instant> = None;
+    let mut ended_sent = true;
+    let mut last_tick = Instant::now();
+
+    loop {
+        let command = match rx.recv_timeout(TICK) {
+            Ok(command) => Some(command),
+            Err(mpsc::RecvTimeoutError::Timeout) => None,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        };
+
+        if let Some(command) = command {
+            match command {
+                Command::Load(prepared) => {
+                    // prepare 期间用户可能又切了歌，过期的解码器直接丢掉。
+                    if !is_current(prepared.seq) {
+                        continue;
+                    }
+                    let Prepared {
+                        seq,
+                        track,
+                        queue_index,
+                        queue_count,
+                        volume,
+                        duration,
+                        decoder,
+                    } = prepared;
+                    drop(sink.take());
+                    let next = rodio::Sink::connect_new(stream.mixer());
+                    next.set_volume(volume);
+                    next.append(decoder);
+                    sink = Some(next);
+                    current = Some(Current {
+                        track,
+                        queue_index,
+                        queue_count,
+                        duration,
+                    });
+                    started_at = Some(Instant::now());
+                    ended_sent = false;
+                    last_tick = Instant::now();
+
+                    if let Some(cur) = &current {
+                        media::set_track(&app, now_playing(cur, 0.0, true));
+                    }
+                    let _ = app.emit(
+                        EVENT_READY,
+                        PlaybackState {
+                            seq,
+                            position: 0.0,
+                            duration,
+                            playing: true,
+                        },
+                    );
+                }
+                Command::Pause(seq) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    let Some(active) = sink.as_ref() else { continue };
+                    let position = active.get_pos().as_secs_f64();
+                    // 先给系统一个准确锚点，再暂停；之后系统按 rate=0 自己停住。
+                    media::set_position(&app, position, false);
+                    active.pause();
+                    emit_tick(&app, seq, position, current.as_ref(), false);
+                }
+                Command::Resume(seq) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    let Some(active) = sink.as_ref() else { continue };
+                    let position = active.get_pos().as_secs_f64();
+                    media::set_position(&app, position, true);
+                    active.play();
+                    emit_tick(&app, seq, position, current.as_ref(), true);
+                }
+                Command::Seek(seq, seconds) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    let Some(active) = sink.as_ref() else { continue };
+                    let target = seconds.max(0.0);
+                    if let Err(error) = active.try_seek(Duration::from_secs_f64(target)) {
+                        let _ = app.emit(
+                            EVENT_ERROR,
+                            ErrorEvent {
+                                seq,
+                                message: format!("无法跳转进度：{error}"),
+                            },
+                        );
+                        continue;
+                    }
+                    let position = active.get_pos().as_secs_f64();
+                    let playing = !active.is_paused();
+                    media::set_position(&app, position, playing);
+                    emit_tick(&app, seq, position, current.as_ref(), playing);
+                }
+                Command::Stop(seq) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    drop(sink.take());
+                    current = None;
+                    started_at = None;
+                    ended_sent = true;
+                    media::clear_info(&app);
+                    let _ = app.emit(
+                        EVENT_TICK,
+                        PlaybackState {
+                            seq,
+                            position: 0.0,
+                            duration: None,
+                            playing: false,
+                        },
+                    );
+                }
+                Command::SetVolume(volume) => {
+                    if let Some(active) = sink.as_ref() {
+                        active.set_volume(volume);
+                    }
+                }
+                Command::QueueMeta(seq, queue_index, queue_count) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    if let Some(cur) = current.as_mut() {
+                        cur.queue_index = queue_index;
+                        cur.queue_count = queue_count;
+                        let position = sink
+                            .as_ref()
+                            .map(|s| s.get_pos().as_secs_f64())
+                            .unwrap_or(0.0);
+                        let playing = sink.as_ref().map(|s| !s.is_paused()).unwrap_or(false);
+                        media::set_track(&app, now_playing(cur, position, playing));
+                    }
+                }
+            }
+        }
+
+        // 唯一时钟源：只推给前端，不碰 nowPlayingInfo（系统按 elapsed + rate 自己推算）。
+        let Some(active) = sink.as_ref() else {
+            continue;
+        };
+        let position = active.get_pos().as_secs_f64();
+        let playing = !active.is_paused();
+        let seq = CURRENT_SEQ.load(Ordering::SeqCst);
+
+        if last_tick.elapsed() >= TICK {
+            last_tick = Instant::now();
+            emit_tick(&app, seq, position, current.as_ref(), playing);
+        }
+
+        if !ended_sent
+            && playing
+            && position >= MIN_POSITION
+            && started_at
+                .map(|at| at.elapsed() >= MIN_PLAY)
+                .unwrap_or(false)
+            && active.empty()
+        {
+            ended_sent = true;
+            let _ = app.emit(EVENT_ENDED, EndedEvent { seq });
+        }
+    }
+}
+
+fn emit_tick(app: &AppHandle, seq: u64, position: f64, current: Option<&Current>, playing: bool) {
+    let _ = app.emit(
+        EVENT_TICK,
+        PlaybackState {
+            seq,
+            position,
+            duration: current.and_then(|cur| cur.duration),
+            playing,
+        },
+    );
+}
+
+/// 打开素材并建好解码器。format probe 要读头部数据，线上会顺带等一小段下载。
+async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
+    let url = url::Url::parse(&req.url).map_err(|error| format!("音频地址无效：{error}"))?;
+    if url.scheme() != "https" && url.scheme() != "http" {
+        return Err("音频地址不是 http(s)".into());
+    }
+    let reader = StreamDownload::new_http(url, TempStorageProvider::new(), Settings::default())
+        .await
+        .map_err(|error| format!("打开音频流失败：{error}"))?;
+    let byte_len = reader.content_length();
+    let source: BoxedSource = Box::new(reader);
+
+    let seq = req.seq;
+    let track = req.track.clone();
+    let queue_index = req.queue_index;
+    let queue_count = req.queue_count;
+    let volume = req.volume as f32;
+    let hint = req.duration_hint;
+
+    // build() / total_duration() 是同步阻塞的，必须离开 tokio worker，
+    // 否则与 stream-download 的下载任务互相等死。
+    tokio::task::spawn_blocking(move || {
+        let mut builder = rodio::Decoder::builder()
+            .with_data(source)
+            .with_seekable(true);
+        if let Some(len) = byte_len {
+            builder = builder.with_byte_len(len);
+        }
+        let decoder = builder
+            .build()
+            .map_err(|error| format!("解码失败：{error}"))?;
+        let duration = decoder
+            .total_duration()
+            .map(|value| value.as_secs_f64())
+            .or(hint);
+        Ok(Prepared {
+            seq,
+            track,
+            queue_index,
+            queue_count,
+            volume,
+            duration,
+            decoder,
+        })
+    })
+    .await
+    .map_err(|error| format!("解码线程异常：{error}"))?
+}
+
+#[tauri::command]
+pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String> {
+    claim(req.seq);
+    let seq = req.seq;
+    let prepared = match prepare(&req).await {
+        Ok(prepared) => prepared,
+        Err(message) => {
+            if is_current(seq) {
+                let _ = app.emit(
+                    EVENT_ERROR,
+                    ErrorEvent {
+                        seq,
+                        message: message.clone(),
+                    },
+                );
+            }
+            return Err(message);
+        }
+    };
+    if !is_current(seq) {
+        return Ok(());
+    }
+    let _ = sender(&app);
+    if let Err(error) = send(Command::Load(prepared)) {
+        let message = format!("播放引擎不可用：{error}");
+        let _ = app.emit(
+            EVENT_ERROR,
+            ErrorEvent {
+                seq,
+                message: message.clone(),
+            },
+        );
+        return Err(message);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn player_pause(app: AppHandle, seq: u64) {
+    let _ = sender(&app);
+    if is_current(seq) {
+        let _ = send(Command::Pause(seq));
+    }
+}
+
+#[tauri::command]
+pub fn player_resume(app: AppHandle, seq: u64) {
+    let _ = sender(&app);
+    if is_current(seq) {
+        let _ = send(Command::Resume(seq));
+    }
+}
+
+#[tauri::command]
+pub fn player_seek(app: AppHandle, seq: u64, seconds: f64) {
+    let _ = sender(&app);
+    if is_current(seq) && seconds.is_finite() {
+        let _ = send(Command::Seek(seq, seconds));
+    }
+}
+
+#[tauri::command]
+pub fn player_stop(app: AppHandle, seq: u64) {
+    claim(seq);
+    let _ = sender(&app);
+    let _ = send(Command::Stop(seq));
+}
+
+#[tauri::command]
+pub fn player_set_volume(app: AppHandle, volume: f64) {
+    let _ = sender(&app);
+    let _ = send(Command::SetVolume(volume.clamp(0.0, 1.0) as f32));
+}
+
+/// 恢复上次的现场：控制中心显示成暂停态，按它的播放键会由前端转成一次真正的 load。
+#[tauri::command]
+pub fn player_idle(app: AppHandle, req: IdleRequest) {
+    claim(req.seq);
+    let cur = Current {
+        duration: req.track.duration_seconds,
+        track: req.track,
+        queue_index: req.queue_index,
+        queue_count: req.queue_count,
+    };
+    media::set_track(&app, now_playing(&cur, 0.0, false));
+}
+
+/// 队列增删后更新系统里的「第 N / M 首」。低频，只在队列结构变化时调用。
+#[tauri::command]
+pub fn player_queue_meta(app: AppHandle, seq: u64, queue_index: i64, queue_count: u64) {
+    let _ = sender(&app);
+    if is_current(seq) {
+        let _ = send(Command::QueueMeta(seq, queue_index, queue_count));
+    }
+}

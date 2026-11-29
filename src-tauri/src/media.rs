@@ -49,22 +49,42 @@ pub fn install(app: tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn install(_app: tauri::AppHandle) {}
 
-/// 换曲 / 播放状态变化时调用：整份重设 nowPlayingInfo。
-#[tauri::command]
-pub fn now_playing_update(app: tauri::AppHandle, info: NowPlaying) {
+/// 主播放引擎在换歌 / 队列变化时调用：整份重设 nowPlayingInfo。
+/// 曲目信息改由 Rust 内部持有，前端不再直接 invoke，避免两处各推一份产生时序竞争。
+pub(crate) fn set_track(app: &tauri::AppHandle, info: NowPlaying) {
     #[cfg(target_os = "macos")]
-    imp::apply(&app, info);
+    imp::apply(app, info);
     #[cfg(not(target_os = "macos"))]
     let _ = (app, info);
+}
+
+/// 播放 / 暂停 / seek 时给系统一个准确锚点，之后由 elapsed + rate 自己推算进度。
+pub(crate) fn set_position(app: &tauri::AppHandle, position: f64, playing: bool) {
+    #[cfg(target_os = "macos")]
+    imp::apply_position(app, position, playing);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, position, playing);
+}
+
+/// 停止 / 清空队列时把系统里的曲目撤掉。
+pub(crate) fn clear_info(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    imp::clear(app);
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
+/// 换曲 / 播放状态变化时调用：整份重设 nowPlayingInfo。
+/// 兼容旧前端的薄封装，正式链路切过去之后连同验证面板一起删掉。
+#[tauri::command]
+pub fn now_playing_update(app: tauri::AppHandle, info: NowPlaying) {
+    set_track(&app, info);
 }
 
 /// 每秒一次：只更新进度，系统控制条的进度与拖动靠它。
 #[tauri::command]
 pub fn now_playing_position(app: tauri::AppHandle, position: f64, playing: bool) {
-    #[cfg(target_os = "macos")]
-    imp::apply_position(&app, position, playing);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (app, position, playing);
+    set_position(&app, position, playing);
 }
 
 /// 诊断用状态：设置页的测试面板直接展示这些，用来判断命令到底有没有被系统采纳。
@@ -158,10 +178,7 @@ pub fn media_probe() -> ProbeState {
 /// 清空队列时调用，把系统里的曲目一起撤掉。
 #[tauri::command]
 pub fn now_playing_clear(app: tauri::AppHandle) {
-    #[cfg(target_os = "macos")]
-    imp::clear(&app);
-    #[cfg(not(target_os = "macos"))]
-    let _ = app;
+    clear_info(&app);
 }
 
 #[cfg(target_os = "macos")]

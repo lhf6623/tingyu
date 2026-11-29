@@ -8,6 +8,7 @@ mod login;
 mod lyrics;
 mod media;
 mod parse;
+mod player;
 mod state;
 mod store;
 
@@ -163,6 +164,8 @@ fn main() {
 
             // 音频输出设备提前打开，省掉第一次播放时的设备初始化等待。
             audio_test::warmup(app.handle());
+            // 主播放链路的设备同样预热：正式播放不再经过 WebView。
+            player::warmup(app.handle());
 
             // 关闭窗口默认隐藏到托盘；关掉这个选项后恢复成直接退出。
             if let Some(window) = app.get_webview_window(MAIN) {
@@ -208,6 +211,14 @@ fn main() {
             media::now_playing_position,
             media::now_playing_clear,
             media::media_probe,
+            player::player_load,
+            player::player_pause,
+            player::player_resume,
+            player::player_seek,
+            player::player_stop,
+            player::player_set_volume,
+            player::player_idle,
+            player::player_queue_meta,
             audio_test::audio_test_play,
             audio_test::audio_test_step,
             audio_test::audio_test_stop,
