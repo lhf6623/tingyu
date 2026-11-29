@@ -143,6 +143,43 @@ export const api = {
 
   search: (query: string, start = 0, limit = 30) =>
     invoke<Page<Track>>("search", { query, start, limit }),
+
+  /**
+   * 系统媒体控制（macOS 控制中心 / 媒体键）全部走 Rust：
+   * WKWebView 的 Media Session 用的是它自己的 Now Playing 会话，控制中心不认旁路注册的命令，
+   * 所以曲目信息也交给原生侧持有。
+   */
+  nowPlayingUpdate: (info: {
+    title: string;
+    artist: string;
+    album: string;
+    duration?: number;
+    position?: number;
+    playing: boolean;
+    queueCount?: number;
+    queueIndex?: number;
+    coverUrl?: string;
+  }) => invoke<void>("now_playing_update", { info }),
+  nowPlayingPosition: (position: number, playing: boolean) =>
+    invoke<void>("now_playing_position", { position, playing }),
+  nowPlayingClear: () => invoke<void>("now_playing_clear"),
+
+  /**
+   * 设置页的 A 方案验证：用 Rust 的播放引擎播一串素材。
+   * `source` 可以是本地路径，也可以是线上直链（后者会先整段下载再解码）。
+   */
+  audioTestPlay: (items: { source: string; title?: string; cover?: string }[]) =>
+    invoke<void>("audio_test_play", { items }),
+  audioTestStep: (delta: number) => invoke<void>("audio_test_step", { delta }),
+  audioTestStop: () => invoke<void>("audio_test_stop"),
+  mediaProbe: () =>
+    invoke<{
+      title: string | null;
+      playing: boolean;
+      hits: number;
+      lastCommand: string;
+      commandsEnabled: boolean;
+    }>("media_probe"),
   searchArtists: (query: string, limit = 6) =>
     invoke<ArtistHit[]>("search_artists", { query, limit }),
 

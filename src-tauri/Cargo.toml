@@ -12,7 +12,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+# stream：边下边解音频需要拿响应体分块，不能只 await 整段 bytes。
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "stream"] }
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 # 发现页要并发打 4 个歌单搜索 + 6 个歌手详情，串行会拖到 3 秒以上。
 futures = "0.3"
@@ -23,6 +24,17 @@ url = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
 tauri-plugin-window-state = "2"
+# 播放引擎：验证「音源移出 WebView」后，同一进程里出声 + 持有 Now Playing 能否换来控制中心的上一首/下一首。
+rodio = "0.21.1"
+stream-download = { version = "0.15.1", features = ["reqwest-rustls"] }
+souvlaki = { version = "0.8.3", default-features = false }
+
+# 系统媒体控制：WKWebView 的 Media Session 只上报曲目信息和 seek，不接管上一首/下一首，
+# 所以这两个命令要在原生 MPRemoteCommandCenter 上注册。objc2 / block2 已经是 tauri 的传递依赖。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3.2"
 
 [profile.release]
 codegen-units = 1
@@ -30,3 +42,4 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+

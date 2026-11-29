@@ -350,7 +350,11 @@ onBeforeUnmount(() => {
 }
 
 .search {
-  position: relative;
+  /* 绝对定位居中：左右两侧的剩余空间全部留给拖拽区，搜索框不参与 flex 分配。 */
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   gap: 6px;

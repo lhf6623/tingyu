@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod api;
+mod audio_test;
 mod auth;
 mod commands;
 mod login;
 mod lyrics;
+mod media;
 mod parse;
 mod state;
 mod store;
@@ -87,6 +89,45 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// 设计尺寸。窗口配置里的 width/height 也是这两个值。
+const DEFAULT_WIDTH: f64 = 1100.0;
+const DEFAULT_HEIGHT: f64 = 720.0;
+/// 与 tauri.conf.json 的 minWidth / minHeight 保持一致。
+const MIN_WIDTH: f64 = 900.0;
+const MIN_HEIGHT: f64 = 560.0;
+
+/// 首次启动时 macOS 会先用一个被 minSize 夹住的尺寸（900×560）创建窗口，
+/// `window-state` 插件在那一刻把尺寸缓存下来、退出时落盘，之后每次启动都是这个小窗口。
+///
+/// 两种情况都按设计尺寸重开一次：还没有状态文件；或者恢复出来的尺寸顶在最小值上
+/// （说明就是被夹出来的异常值，不是正常尺寸）。
+fn ensure_window_size(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let has_state = app
+        .path()
+        .app_config_dir()
+        .map(|dir| dir.join(".window-state.json").exists())
+        .unwrap_or(false);
+
+    // 屏幕上看到的是逻辑像素，插件存的是物理像素，要按缩放比换算再比。
+    let clamped = match (window.inner_size(), window.scale_factor()) {
+        (Ok(size), Ok(scale)) if scale > 0.0 => {
+            let width = size.width as f64 / scale;
+            let height = size.height as f64 / scale;
+            width <= MIN_WIDTH + 1.0 || height <= MIN_HEIGHT + 1.0
+        }
+        _ => false,
+    };
+
+    if has_state && !clamped {
+        return;
+    }
+    let _ = window.set_size(tauri::LogicalSize::new(DEFAULT_WIDTH, DEFAULT_HEIGHT));
+    let _ = window.center();
+}
+
 fn main() {
     // 窗口尺寸与位置由官方插件接管，退出时自动落盘、下次启动自动恢复。
     // 但必须排除 DECORATIONS：否则它会用上次保存的 decorated=true 覆盖配置里的无边框设置。
@@ -100,8 +141,9 @@ fn main() {
                 .build(),
         )
         .setup(|app| {
-            let snapshot = state::load_state(&app.handle().clone());
-            let restored = store::load_session();
+            // 窗口此时已被 window-state 插件恢复过，这里只兜「首次启动 / 恢复出异常小尺寸」。
+            ensure_window_size(app.handle());
+            let snapshot = state::load_state(&app.handle().clone());            let restored = store::load_session();
             if restored.is_some() {
                 eprintln!("[session] 已从系统密钥环恢复音乐会话");
             }
@@ -115,6 +157,12 @@ fn main() {
             if let Err(error) = build_tray(&app.handle().clone()) {
                 eprintln!("[tray] 托盘创建失败：{error}");
             }
+
+            // 控制中心的上一首/下一首：WKWebView 不会注册这两个命令，只能在原生层补。
+            media::install(app.handle().clone());
+
+            // 音频输出设备提前打开，省掉第一次播放时的设备初始化等待。
+            audio_test::warmup(app.handle());
 
             // 关闭窗口默认隐藏到托盘；关掉这个选项后恢复成直接退出。
             if let Some(window) = app.get_webview_window(MAIN) {
@@ -156,6 +204,13 @@ fn main() {
             commands::save_state,
             commands::lyrics_cache_size,
             commands::clear_lyrics_cache,
+            media::now_playing_update,
+            media::now_playing_position,
+            media::now_playing_clear,
+            media::media_probe,
+            audio_test::audio_test_play,
+            audio_test::audio_test_step,
+            audio_test::audio_test_stop,
         ])
         .run(tauri::generate_context!())
         .expect("应用启动失败");
