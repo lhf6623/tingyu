@@ -1,10 +1,14 @@
 import { createApp } from "vue";
 import App from "./App.vue";
 import { initTheme } from "./composables/useTheme";
+import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
 
 // 挂载前先落主题属性，首屏不会按旧配色闪一下。
 initTheme();
+
+// 全局装一次：失焦窗口点拖拽区时只激活、不拖拽，避免 macOS 上窗口跳位。
+installDragFocusGuard();
 
 // 桌面应用不弹浏览器原生右键菜单（检查元素、返回等），列表里的自定义菜单照常触发。
 // 输入框/可编辑区域保留原生菜单，否则复制粘贴会很难用。

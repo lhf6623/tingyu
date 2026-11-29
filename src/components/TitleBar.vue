@@ -17,6 +17,13 @@ const searchBox = ref<HTMLElement | null>(null);
 
 const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 let debounce: number | undefined;
+/**
+ * 窗口失焦后输入框仍保持 DOM 焦点，重新聚焦时 WebView 会补发一次 focus/click，
+ * 把刚收起的下拉框又打开。失焦到重新聚焦后的一小段时间内抑制这条被动路径，
+ * 只有用户真正重新点击输入框才打开下拉框。
+ */
+let suppressRefocus = false;
+let refocusTimer: number | undefined;
 
 const typed = computed(() => keyword.value.trim().length > 0);
 
@@ -41,6 +48,8 @@ function onInput() {
  * 而 Esc 收起、点拖拽区这些情况下输入框可能一直保持聚焦，只靠 focus 会打不开。
  */
 function onFocus() {
+  // 窗口重新聚焦的瞬间输入框会被补发事件，这次不算用户的主动搜索，不弹下拉。
+  if (suppressRefocus) return;
   if (open.value) return;
   openDropdown();
   if (typed.value) void search.suggest(keyword.value);
@@ -106,20 +115,35 @@ function onDocumentPointerDown(event: PointerEvent) {
   if (!searchBox.value?.contains(event.target as Node)) closeDropdown();
 }
 
-/** 点到其它应用或拖窗时浏览器窗口会失焦，这时也要收起。 */
+/** 点到其它应用或拖窗时浏览器窗口会失焦：收起下拉并记住这次失焦。 */
 function onWindowBlur() {
   closeDropdown();
+  suppressRefocus = true;
+}
+
+/**
+ * 重新聚焦后输入框会补发 focus/click（acceptFirstMouse 让聚焦那次点击也进来了），
+ * 留一小段时间吞掉这条被动事件；之后用户再点输入框才正常打开下拉。
+ */
+function onWindowFocus() {
+  window.clearTimeout(refocusTimer);
+  refocusTimer = window.setTimeout(() => {
+    suppressRefocus = false;
+  }, 250);
 }
 
 onMounted(() => {
   window.addEventListener("pointerdown", onDocumentPointerDown, true);
   window.addEventListener("blur", onWindowBlur);
+  window.addEventListener("focus", onWindowFocus);
 });
 
 onBeforeUnmount(() => {
   window.clearTimeout(debounce);
+  window.clearTimeout(refocusTimer);
   window.removeEventListener("pointerdown", onDocumentPointerDown, true);
   window.removeEventListener("blur", onWindowBlur);
+  window.removeEventListener("focus", onWindowFocus);
 });
 </script>
 
