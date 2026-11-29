@@ -57,6 +57,53 @@ pub struct Client {
     resource: reqwest::Client,
 }
 
+/// 播放历史上报的单条记录。
+///
+/// 字段名和顺序来自公开 H5 打包代码里的 `uploadRecentPlay`（唯一的公开证据），
+/// 没有官方文档：`songCode`/`contentCode` 是同一个歌曲 ID，`listenType` 固定 1，
+/// `duration` 必须是**真实收听的秒数**，`createTime` 是 UTC 的 14 位时间戳。
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentPlayEntry {
+    pub song_code: String,
+    pub content_code: String,
+    pub content_type: String,
+    pub song_name: String,
+    pub listen_type: String,
+    pub duration: i64,
+    pub create_time: String,
+    pub play_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub song_duration: Option<i64>,
+}
+
+impl RecentPlayEntry {
+    /// 只做夹紧，不替调用方编时长：`listened` 由前端按真实推进的播放进度累计。
+    pub fn new(track_id: &str, title: &str, listened: f64, song_duration: Option<f64>) -> Self {
+        fn clamp_seconds(value: f64) -> i64 {
+            if value.is_finite() {
+                value.max(0.0).min(86_400.0) as i64
+            } else {
+                0
+            }
+        }
+        Self {
+            song_code: track_id.to_string(),
+            content_code: track_id.to_string(),
+            content_type: "1".into(),
+            song_name: title.to_string(),
+            listen_type: "1".into(),
+            duration: clamp_seconds(listened),
+            // 本地时间会被服务端当成过去/未来，必须用 UTC。
+            create_time: chrono::Utc::now().format("%Y%m%d%H%M%S").to_string(),
+            play_count: 1,
+            song_duration: song_duration
+                .filter(|value| value.is_finite() && *value > 0.0)
+                .map(|value| clamp_seconds(value.ceil())),
+        }
+    }
+}
+
 impl Client {
     pub fn new() -> Self {
         let http = reqwest::Client::builder()
@@ -211,6 +258,12 @@ impl Client {
         self.search_by_type("4", query, start, limit).await
     }
 
+    /// 按关键词搜歌手（contentType=3），标题栏搜索候选的第二组用它。
+    /// 返回的是 `artistSimpleInfos`，字段与歌手详情不同，解析见 `parse::artist_hits_from`。
+    pub async fn search_artists(&self, query: &str, start: i64, limit: i64) -> Result<Value> {
+        self.search_by_type("3", query, start, limit).await
+    }
+
     pub async fn playback(&self, session: &Session, track_id: &str, quality: &str) -> Result<Value> {
         let quality_type = match quality {
             "lossless" => "3",
@@ -256,6 +309,17 @@ impl Client {
         self.get(
             "/music-userbehavior-service/v1/service/recentlyplayed/query",
             &[("contentType", "1".into())],
+            Some(&session.token),
+        )
+        .await
+    }
+
+    /// 上报一条播放历史。写操作不重试：超时也可能已经在服务端生效。
+    /// 字段形态取自公开 H5 的 `createRecentPlayInfos`，见 `RecentPlayEntry`。
+    pub async fn report_play(&self, session: &Session, entry: RecentPlayEntry) -> Result<Value> {
+        self.post(
+            "/music-userbehavior-service/v1/service/recentlyplayed/create",
+            json!({ "createRecentPlayInfos": [entry] }),
             Some(&session.token),
         )
         .await
@@ -332,5 +396,54 @@ impl Client {
             return Err(AppError::invalid("歌词文件过大"));
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_play_entry_uses_utc_timestamp_and_clamps() {
+        let entry = RecentPlayEntry::new("1092974", "晴天", 42.9, Some(269.2));
+        assert_eq!(entry.song_code, "1092974");
+        assert_eq!(entry.content_code, "1092974");
+        assert_eq!(entry.content_type, "1");
+        assert_eq!(entry.listen_type, "1");
+        assert_eq!(entry.play_count, 1);
+        // duration 截断到整秒，songDuration 向上取整（宁可多一秒也不谎报少听）
+        assert_eq!(entry.duration, 42);
+        assert_eq!(entry.song_duration, Some(270));
+        // 14 位且全是数字：服务端只认这个形态
+        assert_eq!(entry.create_time.len(), 14);
+        assert!(entry.create_time.chars().all(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn recent_play_entry_drops_invalid_duration() {
+        let entry = RecentPlayEntry::new("x", "t", -5.0, Some(0.0));
+        assert_eq!(entry.duration, 0);
+        assert_eq!(entry.song_duration, None);
+
+        let entry = RecentPlayEntry::new("x", "t", f64::NAN, None);
+        assert_eq!(entry.duration, 0);
+
+        // 上限夹到一天，避免上游收到离谱数值
+        let entry = RecentPlayEntry::new("x", "t", 999_999.0, None);
+        assert_eq!(entry.duration, 86_400);
+    }
+
+    #[test]
+    fn recent_play_entry_serializes_camel_case() {
+        let entry = RecentPlayEntry::new("abc", "歌名", 30.0, Some(200.0));
+        let body = serde_json::to_value(&entry).unwrap();
+        assert_eq!(body["songCode"], "abc");
+        assert_eq!(body["contentCode"], "abc");
+        assert_eq!(body["contentType"], "1");
+        assert_eq!(body["songName"], "歌名");
+        assert_eq!(body["listenType"], "1");
+        assert_eq!(body["duration"], 30);
+        assert_eq!(body["playCount"], 1);
+        assert_eq!(body["songDuration"], 200);
     }
 }

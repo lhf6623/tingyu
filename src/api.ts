@@ -77,6 +77,9 @@ export type AlbumPage = { album: AlbumMeta; items: Track[]; nextStart: number; h
 export type ArtistMeta = { id: string; name: string; coverUrl?: string; count?: number };
 export type ArtistPage = { artist: ArtistMeta; items: Track[]; albums: AlbumCard[] };
 
+/** 搜索候选里的歌手条目：比 ArtistMeta 多一个风格标签，用于下拉里的副标题。 */
+export type ArtistHit = { id: string; name: string; coverUrl?: string; style?: string; count?: number };
+
 export type LyricSegment = { timeMs: number | null; text: string };
 export type LyricLine = {
   timeMs: number | null;
@@ -124,12 +127,24 @@ export const api = {
 
   favorites: (start = 0, limit = 50) => invoke<Page<Track>>("favorites", { start, limit }),
   recent: () => invoke<Track[]>("recent"),
+  /**
+   * 上报一次真实收听，写进账号的播放历史。
+   * `listenedSeconds` 必须是实际听过的秒数（前端按真实推进的进度累计），不能拿整曲时长冒充。
+   */
+  reportPlay: (input: {
+    trackId: string;
+    title: string;
+    listenedSeconds: number;
+    songDurationSeconds?: number;
+  }) => invoke<void>("report_play", input),
   playlists: () => invoke<Playlist[]>("playlists"),
   playlistDetail: (playlistId: string, kind: string, start = 0, limit = 50) =>
     invoke<PlaylistPage>("playlist_detail", { playlistId, kind, start, limit }),
 
   search: (query: string, start = 0, limit = 30) =>
     invoke<Page<Track>>("search", { query, start, limit }),
+  searchArtists: (query: string, limit = 6) =>
+    invoke<ArtistHit[]>("search_artists", { query, limit }),
 
   album: (albumId: string, start = 0, limit = 50) =>
     invoke<AlbumPage>("album", { albumId, start, limit }),

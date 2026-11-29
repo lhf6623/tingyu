@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import Icon from "../components/Icon.vue";
+import { computed, onActivated, onMounted } from "vue";
 import TrackList from "../components/TrackList.vue";
 import { type Track } from "../api";
-import { usePlayer } from "../composables/usePlayer";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
+import { usePlayer } from "../composables/usePlayer";
 import { useSearch } from "../composables/useSearch";
 
 const player = usePlayer();
@@ -12,21 +11,35 @@ const { current } = player;
 const search = useSearch();
 const { keyword, submitted, results, loading, hasMore } = search;
 
-/** 有过搜索就只显示结果，输入框只在空白页出现。 */
-const compact = computed(() => !!submitted.value || loading.value);
+/**
+ * 这个页面只负责「列表」。输入框只有标题栏那一个，
+ * 不再在页内放第二个入口，免得用户以为还要再输一遍才能看到结果。
+ */
+const heading = computed(() => submitted.value);
 
-function submit() {
-  void search.runSearch(keyword.value, true);
+/** 只有真的搜过才说「没找到」；光有关键词还没搜过，得提示去哪儿输入。 */
+const emptyText = computed(() =>
+  submitted.value ? "没有找到相关歌曲" : "在标题栏搜索框里输入歌名或歌手，选中候选即可查看结果",
+);
+
+/**
+ * 兜底对账：候选点击与页面挂载存在竞争——`keyword` 已经有值但结果还没提交时，
+ * 页面会停在空白列表上（用户还得手动再搜一次）。进页面时补一次搜索。
+ */
+function reconcile() {
+  const text = keyword.value.trim();
+  if (!text || text === submitted.value) return;
+  void search.runSearch(text, true);
 }
+
+onMounted(reconcile);
+onActivated(reconcile);
 
 function loadMore() {
   void search.runSearch(submitted.value, false);
 }
 
-const { sentinel } = useInfiniteScroll(
-  () => hasMore.value && !loading.value,
-  loadMore,
-);
+const { sentinel } = useInfiniteScroll(() => hasMore.value && !loading.value, loadMore);
 
 function play(track: Track, index: number) {
   player.playList(results.value, index);
@@ -35,43 +48,23 @@ function play(track: Track, index: number) {
 
 <template>
   <section class="page">
-    <div v-if="!compact" class="hero">
-      <h1>搜索</h1>
-      <label class="field">
-        <Icon name="search" :size="21" />
-        <input
-          v-model="keyword"
-          type="text"
-          placeholder="搜索歌曲、艺人"
-          spellcheck="false"
-          @keyup.enter="submit"
-        />
-        <button v-if="keyword" class="clear" title="清空" @click="keyword = ''">
-          <Icon name="close" :size="15" />
-        </button>
-      </label>
-      <p class="tip">输入歌名或艺人，回车开始搜索</p>
+    <header class="result-head">
+      <h2 class="ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
+      <span v-if="results.length" class="count">已加载 {{ results.length }} 首</span>
+    </header>
+
+    <TrackList
+      :tracks="results"
+      :current-id="current?.id"
+      :loading="loading && !results.length"
+      :empty-text="emptyText"
+      @play="play"
+    />
+
+    <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
+    <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
+      <span v-if="loading">加载中…</span>
     </div>
-
-    <template v-else>
-      <header class="result-head">
-        <h2 class="ellipsis">“{{ submitted || keyword }}”</h2>
-        <span v-if="results.length" class="count">已加载 {{ results.length }} 首</span>
-      </header>
-
-      <TrackList
-        :tracks="results"
-        :current-id="current?.id"
-        :loading="loading && !results.length"
-        empty-text="没有找到相关歌曲"
-        @play="play"
-      />
-
-      <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
-      <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
-        <span v-if="loading">加载中…</span>
-      </div>
-    </template>
   </section>
 </template>
 
@@ -82,65 +75,6 @@ function play(track: Track, index: number) {
   height: 100%;
   padding-bottom: 24px;
   min-height: 0;
-}
-
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 12vh 0 34px;
-}
-
-.hero h1 {
-  font-size: 26px;
-  font-weight: 500;
-  letter-spacing: 0.5px;
-}
-
-.field {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: min(620px, 100%);
-  height: 52px;
-  padding: 0 18px;
-  border-radius: var(--r-xl);
-  color: var(--faint);
-  /* 大搜索框靠「浅灰下沉 → 聚焦时浮成白卡 + 投影」表达状态，没有描边 */
-  background: var(--surface);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.05);
-  transition: background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.field:focus-within {
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-}
-
-.field input {
-  flex: 1;
-  min-width: 0;
-  font-size: 16px;
-  color: var(--text);
-}
-
-.field input::placeholder {
-  color: var(--faint);
-}
-
-.clear {
-  display: flex;
-  color: var(--faint);
-}
-
-.clear:hover {
-  color: var(--text);
-}
-
-.tip {
-  font-size: 12px;
-  color: var(--faint);
 }
 
 .result-head {

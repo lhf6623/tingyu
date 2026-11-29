@@ -57,6 +57,8 @@ const PATHS: Record<string, string> = {
   folder:
     '<path d="M4.2 7.8A1.8 1.8 0 0 1 6 6h3.2l2 2.3h7A1.8 1.8 0 0 1 20 10.1v7.3a1.8 1.8 0 0 1-1.8 1.8H6a1.8 1.8 0 0 1-1.8-1.8z"/>',
   clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.6V12l3 1.8"/>',
+  /* 歌手占位头像：头 + 肩弧，13px 下只留这两笔，再多就糊。 */
+  person: '<circle cx="12" cy="9" r="3.5"/><path d="M5.6 19.4c0-3.2 2.9-5.4 6.4-5.4s6.4 2.2 6.4 5.4"/>',
   /* 设置用「滑块」而不是齿轮：齿轮在小尺寸下齿牙会粘连，滑块全是圆头。 */
   gear:
     '<path d="M3.8 8.4h5.6M14.4 8.4h5.8"/><circle cx="11.9" cy="8.4" r="2.3" fill="currentColor" stroke="none"/>' +

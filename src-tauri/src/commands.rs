@@ -63,6 +63,9 @@ pub struct DiscoverFeed {
 
 pub struct DiscoverCache {
     day: String,
+    /// 这份缓存是按哪个账号的口味算出来的。换账号后必须重算，
+    /// 否则同一天里登录的另一个人会看到上一个人的「常听歌手」。
+    account: Option<String>,
     /// 「换一批」的轮次，只存内存：重启后回到当天第一版，用户感知不到差别。
     rotation: u64,
     feed: DiscoverFeed,
@@ -132,6 +135,10 @@ pub async fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) -> Res
 pub async fn logout(state: State<'_, AppState>) -> Result<(), AppError> {
     store::clear_session();
     state.set_session(None);
+    // 推荐是按账号算的，缓存留着会让下一个登录的人在首屏看到上一个人的口味。
+    if let Ok(mut guard) = state.discover.lock() {
+        *guard = None;
+    }
     Ok(())
 }
 
@@ -196,6 +203,26 @@ pub async fn search(
     })
 }
 
+/// 歌手候选：只服务标题栏的下拉，一次性返回、不分页，所以直接给列表而不是 Page。
+/// 候选属于「锦上添花」，失败时前端自己吞掉，不弹错。
+#[tauri::command]
+pub async fn search_artists(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<i64>,
+) -> Result<Vec<parse::ArtistHit>, AppError> {
+    let keyword = query.trim();
+    if keyword.is_empty() {
+        return Ok(Vec::new());
+    }
+    let limit = limit.unwrap_or(6).clamp(1, 20);
+    let body = state
+        .client
+        .search_artists(&keyword.chars().take(80).collect::<String>(), 0, limit)
+        .await?;
+    Ok(parse::artist_hits_from(&body))
+}
+
 #[tauri::command]
 pub async fn playback(
     state: State<'_, AppState>,
@@ -249,6 +276,34 @@ pub async fn recent(state: State<'_, AppState>) -> Result<Vec<Track>, AppError> 
     let session = state.session()?;
     let body = state.client.recent(&session).await?;
     Ok(parse::tracks_from(parse::array_at(&body, "contentSimpleInfos")))
+}
+
+/// 播放历史上报：前端在真实收听达阈值后调用一次。
+/// 这是写操作，失败就失败——它只影响账号历史里有没有这条记录，不该打断播放，也不重试。
+#[tauri::command]
+pub async fn report_play(
+    state: State<'_, AppState>,
+    track_id: String,
+    title: String,
+    listened_seconds: f64,
+    song_duration_seconds: Option<f64>,
+) -> Result<(), AppError> {
+    let session = state.session()?;
+    let id = track_id.trim();
+    if id.is_empty() {
+        return Ok(());
+    }
+    let entry = crate::api::RecentPlayEntry::new(
+        id,
+        title.trim(),
+        listened_seconds,
+        song_duration_seconds,
+    );
+    // 0 秒等于没听，别往账号里塞一条空记录。
+    if entry.duration <= 0 {
+        return Ok(());
+    }
+    state.client.report_play(&session, entry).await.map(|_| ())
 }
 
 #[derive(Serialize)]
@@ -378,20 +433,25 @@ const DISCOVER_PLAYLIST_CAP: usize = 18;
 pub async fn discover(state: State<'_, AppState>, refresh: bool) -> Result<DiscoverFeed, AppError> {
     let session = state.session()?;
     let day = parse::local_day_key();
+    let account = session.sns_user_id.clone();
 
     let rotation = {
         let mut guard = state.discover.lock().map_err(|_| AppError::invalid("推荐缓存状态异常"))?;
-        let same_day = matches!(guard.as_ref(), Some(cache) if cache.day == day);
-        if same_day && !refresh {
+        // 「今天的」和「这个人的」两个条件都得满足才算命中；跨天或换账号都重算。
+        let same = matches!(
+            guard.as_ref(),
+            Some(cache) if cache.day == day && cache.account == account
+        );
+        if same && !refresh {
             let feed = guard.as_ref().map(|cache| cache.feed.clone());
             return feed.ok_or_else(|| AppError::invalid("推荐缓存读取失败"));
         }
-        if same_day {
+        if same {
             let cache = guard.as_mut().ok_or_else(|| AppError::invalid("推荐缓存读取失败"))?;
             cache.rotation += 1;
             cache.rotation
         } else {
-            // 隔天（或本次启动第一次进来）：旧缓存作废，轮次归零。
+            // 隔天、换账号（或本次启动第一次进来）：旧缓存作废，轮次归零。
             *guard = None;
             0
         }
@@ -492,7 +552,7 @@ pub async fn discover(state: State<'_, AppState>, refresh: bool) -> Result<Disco
         artists,
     };
     if let Ok(mut guard) = state.discover.lock() {
-        *guard = Some(DiscoverCache { day, rotation, feed: feed.clone() });
+        *guard = Some(DiscoverCache { day, account, rotation, feed: feed.clone() });
     }
     Ok(feed)
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onActivated, onMounted, ref } from "vue";
 import TrackList from "../components/TrackList.vue";
 import Icon from "../components/Icon.vue";
 import { api, errorText, type Track } from "../api";
@@ -30,7 +30,14 @@ async function loadRecent() {
   }
 }
 
-void loadRecent();
+// 首次挂载拉一次；之后每次从别的页面切回来都重新拉——
+// 本软件内播放会上报到账号历史，切回来必须看到刚听的那首，而不是进来时的那份快照。
+onMounted(() => {
+  if (!loaded.value) void loadRecent();
+});
+onActivated(() => {
+  if (loaded.value) void loadRecent();
+});
 
 const source = { type: "history" as const, id: "account" };
 

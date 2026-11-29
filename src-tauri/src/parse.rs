@@ -441,6 +441,51 @@ pub fn album_from(body: &Value) -> (AlbumMeta, Vec<Track>, usize) {
     (album, tracks_from(songs), count)
 }
 
+/// 搜索候选里的歌手条目。和歌手详情不同：ID 在 contentID（不是 artistCode）、
+/// 风格在 subTitle、歌曲数在 onlineCount（不是 songNum），artistID 是空数组。
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistHit {
+    pub id: String,
+    pub name: String,
+    pub cover_url: Option<String>,
+    /// 风格标签，如「流行」；搜不到就是 None，界面上不占位。
+    pub style: Option<String>,
+    pub count: Option<f64>,
+}
+
+/// 歌手搜索结果（contentType=3 的 `artistSimpleInfos`）。缺 id 或名字的条目直接丢掉：
+/// 没有 id 点进去会是一个空白歌手页，比不显示更糟。
+pub fn artist_hits_from(body: &Value) -> Vec<ArtistHit> {
+    let mut seen = std::collections::HashSet::new();
+    array_at(body, "artistSimpleInfos")
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let id = text(
+                        at(item, "contentID")
+                            .or_else(|| at(item, "artistCode"))
+                            .or_else(|| at(item, "artistID")),
+                    )?;
+                    let name = text(at(item, "contentName").or_else(|| at(item, "artistName")))?;
+                    if !seen.insert(id.clone()) {
+                        return None;
+                    }
+                    Some(ArtistHit {
+                        id,
+                        name,
+                        cover_url: cover_from(item),
+                        style: text(at(item, "subTitle")),
+                        count: numeric(at(item, "onlineCount").or_else(|| at(item, "songNum"))),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn artist_from(body: &Value) -> (ArtistMeta, Vec<Track>, Vec<AlbumCard>) {
     let detail = body.get("artistInfoEx");
     let info = detail.and_then(|d| d.get("artistInfo"));
@@ -600,6 +645,45 @@ mod tests {
         assert_eq!(albums[0].id, "35239276");
         assert_eq!(albums[0].title, "太阳之子");
         assert_eq!(albums[0].count, Some(13.0));
+    }
+
+    #[test]
+    fn artist_hits_read_search_fields() {
+        // 实测 contentType=3 的条目：id 在 contentID，风格在 subTitle，歌曲数在 onlineCount，
+        // 另外带一个空的 artistID 数组和两层嵌套的 experiment 字符串。
+        let v = json!({
+            "artistSimpleInfos": [
+                {
+                    "contentID": "6478",
+                    "contentName": "周杰伦",
+                    "contentType": "3",
+                    "subTitle": "流行",
+                    "onlineCount": "471",
+                    "artistID": [],
+                    "picture": { "middleImgURL": "https://contentcenter-drcn.dbankcdn.cn/a.jpg" }
+                },
+                { "contentID": "16114", "contentName": "林俊杰", "onlineCount": 380 },
+                // 重复 id 只保留第一份
+                { "contentID": "6478", "contentName": "周杰伦（重复）" },
+                // 没有 id 的条目不可点击，丢掉
+                { "contentName": "无 ID 歌手" }
+            ]
+        });
+        let hits = artist_hits_from(&v);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].id, "6478");
+        assert_eq!(hits[0].name, "周杰伦");
+        assert_eq!(hits[0].style.as_deref(), Some("流行"));
+        assert_eq!(hits[0].count, Some(471.0));
+        assert!(hits[0].cover_url.is_some());
+        assert_eq!(hits[1].count, Some(380.0));
+        assert_eq!(hits[1].style, None);
+    }
+
+    #[test]
+    fn artist_hits_tolerate_missing_list() {
+        assert!(artist_hits_from(&json!({})).is_empty());
+        assert!(artist_hits_from(&json!({ "artistSimpleInfos": null })).is_empty());
     }
 
     #[test]

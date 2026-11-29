@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
-import { artistText, type Track } from "../api";
+import { artistText, type ArtistHit, type Track } from "../api";
 import { useNav } from "../composables/useNav";
 import { useSearch } from "../composables/useSearch";
 import { useWindowControls } from "../composables/useWindowControls";
@@ -9,11 +9,12 @@ import { useWindowControls } from "../composables/useWindowControls";
 const nav = useNav();
 const { canBack, back: goBack, canForward, forward: goForward } = nav;
 const search = useSearch();
-const { keyword, suggestions, suggesting, history } = search;
+const { keyword, suggestions, artistSuggestions, suggesting, history } = search;
 
 const open = ref(false);
 const active = ref(-1);
 const searchBox = ref<HTMLElement | null>(null);
+const inputRef = ref<HTMLInputElement | null>(null);
 
 const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 let debounce: number | undefined;
@@ -26,6 +27,14 @@ let suppressRefocus = false;
 let refocusTimer: number | undefined;
 
 const typed = computed(() => keyword.value.trim().length > 0);
+
+/** 歌手段在扁平行列表里的起始下标，键盘上下移动要跨两组。 */
+const artistOffset = computed(() => suggestions.value.length);
+
+/** 可选中行数：无输入时是历史条数，有输入时是歌曲 + 歌手 + 末尾的「搜索关键词」。 */
+const rowCount = computed(() =>
+  typed.value ? suggestions.value.length + artistSuggestions.value.length + 1 : history.value.length,
+);
 
 function openDropdown() {
   open.value = true;
@@ -67,19 +76,39 @@ function submit() {
   goResults(keyword.value);
 }
 
-/** 点放大镜进搜索页空白态，清掉输入免得带一个没有结果的词过去。 */
+/**
+ * 点放大镜进搜索页空白态，清掉输入免得带一个没有结果的词过去。
+ * 搜索页现在只渲染列表，所以光标要落回输入框——否则用户得自己找框。
+ */
 function openSearchPage() {
   closeDropdown();
   search.reset();
   nav.goRoot({ name: "search" });
+  inputRef.value?.focus();
 }
 
 function suggestionLabel(track: Track) {
   return `${track.title} ${artistText(track)}`.trim();
 }
 
+/** 歌手行的副标题：风格 · N 首，缺哪个就少哪段。 */
+function artistSub(artist: ArtistHit) {
+  const parts: string[] = [];
+  if (artist.style) parts.push(artist.style);
+  if (artist.count) parts.push(`${artist.count} 首`);
+  return parts.join(" · ");
+}
+
+/** 选中歌手就进歌手页（选中歌曲走 goResults 进搜索结果页）。 */
+function openArtist(artist: ArtistHit) {
+  closeDropdown();
+  window.clearTimeout(debounce);
+  search.remember(keyword.value);
+  nav.go({ name: "artist", id: artist.id, title: artist.name });
+}
+
 function onKeydown(event: KeyboardEvent) {
-  const rows = typed.value ? suggestions.value.length + 1 : history.value.length;
+  const rows = rowCount.value;
   if (event.key === "Escape") {
     closeDropdown();
     return;
@@ -97,12 +126,22 @@ function onKeydown(event: KeyboardEvent) {
       submit();
       return;
     }
-    if (typed.value) {
-      const track = suggestions.value[active.value];
-      goResults(track ? suggestionLabel(track) : keyword.value);
-    } else {
+    if (!typed.value) {
       goResults(history.value[active.value] ?? keyword.value);
+      return;
     }
+    // 按行种类分派：歌曲 → 结果页，歌手 → 歌手页，剩下的就是「搜索关键词」那一行。
+    const track = suggestions.value[active.value];
+    if (track) {
+      goResults(suggestionLabel(track));
+      return;
+    }
+    const artist = artistSuggestions.value[active.value - artistOffset.value];
+    if (artist) {
+      openArtist(artist);
+      return;
+    }
+    submit();
   }
 }
 
@@ -165,6 +204,7 @@ onBeforeUnmount(() => {
         <Icon name="search" :size="15" />
       </button>
       <input
+        ref="inputRef"
         v-model="keyword"
         type="text"
         placeholder="搜索歌曲、艺人"
@@ -196,22 +236,49 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else>
-          <div v-if="suggesting" class="dd-empty">搜索中…</div>
-          <button
-            v-for="(track, index) in suggestions"
-            :key="track.id"
-            class="dd-row"
-            :class="{ active: active === index }"
-            @mousedown.prevent="goResults(suggestionLabel(track))"
-          >
-            <span class="dd-text">
-              <span class="dd-title ellipsis">{{ track.title }}</span>
-              <span class="dd-sub ellipsis">{{ artistText(track) }}</span>
-            </span>
-          </button>
+          <div v-if="suggesting && !suggestions.length && !artistSuggestions.length" class="dd-empty">
+            搜索中…
+          </div>
+
+          <template v-if="suggestions.length">
+            <div class="dd-head"><span>歌曲</span></div>
+            <button
+              v-for="(track, index) in suggestions"
+              :key="`track-${track.id}`"
+              class="dd-row"
+              :class="{ active: active === index }"
+              @mousedown.prevent="goResults(suggestionLabel(track))"
+            >
+              <span class="dd-text">
+                <span class="dd-title ellipsis">{{ track.title }}</span>
+                <span class="dd-sub ellipsis">{{ artistText(track) }}</span>
+              </span>
+            </button>
+          </template>
+
+          <template v-if="artistSuggestions.length">
+            <div class="dd-head group"><span>歌手</span></div>
+            <button
+              v-for="(artist, index) in artistSuggestions"
+              :key="`artist-${artist.id}`"
+              class="dd-row"
+              :class="{ active: active === artistOffset + index }"
+              @mousedown.prevent="openArtist(artist)"
+            >
+              <img v-if="artist.coverUrl" class="dd-avatar" :src="artist.coverUrl" alt="" />
+              <span v-else class="dd-avatar dd-avatar-empty">
+                <Icon name="person" :size="13" />
+              </span>
+              <span class="dd-text">
+                <span class="dd-title ellipsis">{{ artist.name }}</span>
+                <span v-if="artistSub(artist)" class="dd-sub ellipsis">{{ artistSub(artist) }}</span>
+              </span>
+            </button>
+          </template>
+
           <button
             class="dd-row dd-search"
-            :class="{ active: active === suggestions.length }"
+            :class="{ active: active === rowCount - 1 }"
             @mousedown.prevent="submit()"
           >
             搜索 “{{ keyword }}”
@@ -323,7 +390,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 6px);
   right: -8px;
   width: 340px;
-  max-height: 320px;
+  max-height: 360px;
   overflow-y: auto;
   padding: 6px;
   background: var(--bg);
@@ -340,6 +407,13 @@ onBeforeUnmount(() => {
   color: var(--faint);
 }
 
+/* 第二组（歌手）用一条细线跟上方的歌曲区分层，比加粗标题更轻。 */
+.dd-head.group {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
 .dd-clear:hover {
   color: var(--danger);
 }
@@ -347,6 +421,7 @@ onBeforeUnmount(() => {
 .dd-row {
   display: flex;
   align-items: center;
+  gap: 9px;
   width: 100%;
   padding: 7px 8px;
   border-radius: var(--r-sm);
@@ -357,6 +432,22 @@ onBeforeUnmount(() => {
 .dd-row:hover,
 .dd-row.active {
   background: var(--surface);
+}
+
+.dd-avatar {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--base);
+}
+
+.dd-avatar-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--faint);
 }
 
 .dd-text {
