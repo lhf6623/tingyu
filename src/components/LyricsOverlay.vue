@@ -2,9 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "./Icon.vue";
 import LyricsControls from "./LyricsControls.vue";
+import WindowControls from "./WindowControls.vue";
 import { artistText } from "../api";
 import { usePlayer } from "../composables/usePlayer";
-import { useWindowControls } from "../composables/useWindowControls";
 
 /**
  * 歌词覆盖层。
@@ -15,8 +15,7 @@ import { useWindowControls } from "../composables/useWindowControls";
  */
 const player = usePlayer();
 const { state, current } = player;
-// 覆盖层盖住标题栏后，窗口按钮必须由这里提供，否则关不掉也拖不动。
-const { maximized, minimize, toggleMaximize, close } = useWindowControls();
+// 覆盖层盖住标题栏后，窗口按钮由 WindowControls 提供，否则关不掉也拖不动。
 
 const scroller = ref<HTMLDivElement | null>(null);
 const lineEls = ref<HTMLElement[]>([]);
@@ -130,17 +129,7 @@ function jump(timeMs: number | null) {
         收起
       </button>
       <div class="spacer" data-tauri-drag-region />
-      <div class="ctls">
-        <button class="ctl" title="最小化" @click="minimize">
-          <Icon name="win-min" :size="15" />
-        </button>
-        <button class="ctl" :title="maximized ? '还原' : '最大化'" @click="toggleMaximize">
-          <Icon :name="maximized ? 'win-restore' : 'win-max'" :size="15" />
-        </button>
-        <button class="ctl close" title="关闭" @click="close">
-          <Icon name="close" :size="15" />
-        </button>
-      </div>
+      <WindowControls />
     </header>
 
     <div v-if="!current" class="empty">还没有播放中的歌曲</div>
@@ -263,31 +252,6 @@ function jump(timeMs: number | null) {
 .spacer {
   flex: 1;
   align-self: stretch;
-}
-
-.ctls {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-  flex: none;
-}
-
-.ctl {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  color: var(--muted);
-}
-
-.ctl:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.ctl.close:hover {
-  color: #fff;
-  background: #c8443c;
 }
 
 .stage {

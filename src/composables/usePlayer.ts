@@ -578,6 +578,7 @@ export function usePlayer() {
     toggle,
     next,
     previous,
+    stopPlayback,
     seek,
     setVolume,
     setQuality,

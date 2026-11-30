@@ -91,6 +91,12 @@ function openSettings() {
   nav.goRoot({ name: "settings" });
 }
 
+/** 只重拉歌单列表，不动收藏 / 最近播放；失败提示由 load 内部负责。 */
+function refreshPlaylists() {
+  if (!props.authenticated || playlistsLoading.value) return;
+  void loadPlaylists(true);
+}
+
 function onDocumentClick(event: MouseEvent) {
   if (!menuOpen.value) return;
   if (!rootRef.value?.contains(event.target as Node)) menuOpen.value = false;
@@ -131,7 +137,19 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
       <span>{{ item.label }}</span>
     </button>
 
-    <div class="section">我的歌单</div>
+    <div class="section">
+      <span>我的歌单</span>
+      <button
+        class="refresh"
+        :class="{ spinning: playlistsLoading }"
+        :disabled="!props.authenticated || playlistsLoading"
+        title="刷新歌单"
+        aria-label="刷新歌单"
+        @click="refreshPlaylists"
+      >
+        <Icon name="refresh" :size="13" />
+      </button>
+    </div>
     <div class="plist">
       <button
         v-for="playlist in playlists"
@@ -261,10 +279,44 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 }
 
 .section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 18px 18px 8px;
   font-size: 11px;
   color: var(--faint);
   flex: none;
+}
+
+.refresh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: -3px -4px -3px 0;
+  border-radius: var(--r-sm);
+  color: var(--faint);
+}
+
+.refresh:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg);
+}
+
+.refresh:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.refresh.spinning svg {
+  animation: section-spin 0.8s linear infinite;
+}
+
+@keyframes section-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .plist {

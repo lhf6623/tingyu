@@ -10,7 +10,7 @@ const player = usePlayer();
 const { current } = player;
 // 与发现页共用同一份数据：换了一批，点进来看到的就是新的一批。
 const discover = useDiscover();
-const { feed, loading } = discover;
+const { feed, feedId, loading } = discover;
 
 const tracks = computed(() => feed.value?.daily.tracks ?? []);
 const day = computed(() => feed.value?.daily.day ?? "");
@@ -36,12 +36,12 @@ onActivated(() => void discover.ensure());
 
 function playAll() {
   if (tracks.value.length) {
-    player.playList(tracks.value, 0, { type: "discover", id: day.value });
+    player.playList(tracks.value, 0, { type: "discover", id: feedId.value });
   }
 }
 
 function play(_track: Track, index: number) {
-  player.playList(tracks.value, index, { type: "discover", id: day.value });
+  player.playList(tracks.value, index, { type: "discover", id: feedId.value });
 }
 </script>
 

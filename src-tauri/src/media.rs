@@ -13,9 +13,12 @@
 use serde::Deserialize;
 
 /// 前端监听的事件名。payload 形如 `{"action":"next"}` / `{"action":"seek","position":42.5}`。
+/// 只被下方 macOS 的 `imp` 模块使用；其他平台编译时不参与，避免 dead_code 误报。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const MEDIA_COMMAND_EVENT: &str = "media-command";
 
 /// 当前曲目信息。由播放引擎组装，字段对齐前端 Track，空值一律省略。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct NowPlaying {

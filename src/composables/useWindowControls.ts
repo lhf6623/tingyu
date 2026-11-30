@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 type AppWindow = ReturnType<typeof getCurrentWindow>;
@@ -106,7 +107,16 @@ async function close() {
   await currentWindow()?.close();
 }
 
+/** 打开 WebView 调试控制台（release 构建需要 Cargo 的 devtools feature）。 */
+async function openDevtools() {
+  try {
+    await invoke("open_devtools");
+  } catch {
+    // 纯浏览器预览没有 Tauri IPC，无操作。
+  }
+}
+
 export function useWindowControls() {
   start();
-  return { maximized, minimize, toggleMaximize, close };
+  return { maximized, minimize, toggleMaximize, close, openDevtools };
 }

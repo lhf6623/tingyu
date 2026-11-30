@@ -187,6 +187,7 @@ fn main() {
             commands::login,
             commands::logout,
             commands::set_close_to_tray,
+            commands::open_devtools,
             commands::favorites,
             commands::search,
             commands::search_artists,

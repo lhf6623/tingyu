@@ -85,6 +85,8 @@ async function refreshAuth() {
   } catch (error) {
     toastError(`无法读取登录状态：${errorText(error)}`);
   } finally {
+    // 启动即有会话时放行今日推荐；未登录时拦住唤醒监听。
+    discover.setAuthed(auth.value?.authenticated === true);
     booting.value = false;
   }
 }
@@ -95,6 +97,7 @@ async function doLogin() {
   loginError.value = "";
   try {
     auth.value = await api.login();
+    discover.setAuthed(true);
     cache.invalidate();
     discover.reset();
     nav.reset({ name: "discover" });
@@ -114,6 +117,11 @@ async function doLogout() {
   auth.value = { authenticated: false };
   // 退出后覆盖层不能继续挂在登录门上面。
   player.closeLyrics();
+  // 会话已清，停掉播放引擎：否则曲终自动切下一首时会拿着失效会话去要播放地址，
+  // 登录页上弹「播放失败」；stopPlayback 自增 seq，在途的旧事件错误一并丢弃。
+  player.stopPlayback();
+  // 唤醒监听是模块级单例，退出后仍在；关掉开关防止它在登录页拉今日推荐。
+  discover.setAuthed(false);
   cache.invalidate();
   discover.reset();
   nav.reset({ name: "discover" });
@@ -128,6 +136,8 @@ async function doRelogin() {
   }
   auth.value = { authenticated: false };
   player.closeLyrics();
+  player.stopPlayback();
+  discover.setAuthed(false);
   cache.invalidate();
   await doLogin();
 }

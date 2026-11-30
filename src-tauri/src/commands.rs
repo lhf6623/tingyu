@@ -131,6 +131,13 @@ pub async fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) -> Res
     Ok(())
 }
 
+/// 设置页「打开控制台」：调试前端用。release 构建默认没有 devtools，
+/// 依赖 Cargo.toml 里 tauri 的 devtools feature，关掉 feature 后此命令无效果。
+#[tauri::command]
+pub async fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
 #[tauri::command]
 pub async fn logout(state: State<'_, AppState>) -> Result<(), AppError> {
     store::clear_session();

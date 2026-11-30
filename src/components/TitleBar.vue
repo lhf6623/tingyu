@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import { artistText, type ArtistHit, type Track } from "../api";
+import WindowControls from "./WindowControls.vue";
 import { useNav } from "../composables/useNav";
 import { useSearch } from "../composables/useSearch";
-import { useWindowControls } from "../composables/useWindowControls";
 
 const nav = useNav();
 const { canBack, back: goBack, canForward, forward: goForward } = nav;
@@ -16,7 +16,6 @@ const active = ref(-1);
 const searchBox = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
 
-const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 let debounce: number | undefined;
 /**
  * 窗口失焦后输入框仍保持 DOM 焦点，重新聚焦时 WebView 会补发一次 focus/click，
@@ -287,17 +286,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="controls">
-      <button class="ctl" title="最小化" @click="minimize">
-        <Icon name="win-min" :size="15" />
-      </button>
-      <button class="ctl" :title="maximized ? '还原' : '最大化'" @click="toggleMaximize">
-        <Icon :name="maximized ? 'win-restore' : 'win-max'" :size="15" />
-      </button>
-      <button class="ctl close" title="关闭" @click="close">
-        <Icon name="close" :size="15" />
-      </button>
-    </div>
+    <WindowControls />
   </header>
 </template>
 
@@ -480,28 +469,4 @@ onBeforeUnmount(() => {
   color: var(--faint);
 }
 
-.controls {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-  flex: none;
-}
-
-.ctl {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  color: var(--muted);
-}
-
-.ctl:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.ctl.close:hover {
-  color: #fff;
-  background: #c8443c;
-}
 </style>

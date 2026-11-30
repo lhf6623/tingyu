@@ -10,13 +10,26 @@ import { useToast } from "./useToast";
  * 谁先加载谁负责请求，后进来的直接复用。
  */
 const feed = ref<DiscoverFeed | null>(null);
+/**
+ * 当前这批推荐的稳定 id：`day@序号`。写进播放来源的 id，
+ * 换一批后序号递增，卡片据此判断「在播的是不是我这一批」。
+ */
+const feedId = ref("");
 const loading = ref(false);
 /** 连点「换一批」时丢掉过期响应。 */
 let requestId = 0;
+/** feed 成功加载序号，和 day 拼成 feedId；每次换一批 +1。 */
+let feedSeq = 0;
 /** 跨零点的自动重算只保留一个定时器。 */
 let dayTimer: number | undefined;
 /** 唤醒监听是模块级单例，只装一次。 */
 let wakeWatching = false;
+/**
+ * 登录态开关：未登录时 ensure/load 一律短路。
+ * 唤醒监听装上后不卸载，退出登录后仍会触发 ensure()，
+ * 不拦住的话登录页上会弹「读取今日推荐失败：尚未登录」。
+ */
+let authed = false;
 
 /** 距离下一个本地零点还有多久，多留 1 秒避开边界抖动。 */
 function msUntilTomorrow(): number {
@@ -35,6 +48,7 @@ export function useDiscover() {
       const result = await api.discover(refresh);
       if (id !== requestId) return;
       feed.value = result;
+      feedId.value = `${result.daily.day}@${++feedSeq}`;
     } catch (error) {
       if (id !== requestId) return;
       toast.error(`读取今日推荐失败：${errorText(error)}`);
@@ -78,6 +92,7 @@ export function useDiscover() {
 
   /** 进入页面时调用：当天已有数据就直接用；跨天则重新拉（Rust 侧也按日期重算）。 */
   async function ensure(): Promise<void> {
+    if (!authed) return;
     watchWake();
     scheduleRollover();
     if (loading.value) return;
@@ -88,6 +103,7 @@ export function useDiscover() {
   /** 登录/登出后清空，别把上一个账号的推荐留在内存里。 */
   function reset() {
     feed.value = null;
+    feedId.value = "";
     loading.value = false;
     // 让在途请求的响应作废。
     requestId += 1;
@@ -95,5 +111,10 @@ export function useDiscover() {
     dayTimer = undefined;
   }
 
-  return { feed, loading, load, ensure, reset };
+  /** App.vue 在登录状态变化时同步进来，唤醒监听据此决定要不要拉数据。 */
+  function setAuthed(value: boolean): void {
+    authed = value;
+  }
+
+  return { feed, feedId, loading, load, ensure, reset, setAuthed };
 }

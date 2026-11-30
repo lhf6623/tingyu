@@ -5,6 +5,7 @@ import { useCache } from "../composables/useCache";
 import { usePlayer, type PlayMode } from "../composables/usePlayer";
 import { ACCENTS, THEME_MODES, useTheme } from "../composables/useTheme";
 import { useToast } from "../composables/useToast";
+import { useWindowControls } from "../composables/useWindowControls";
 
 const props = defineProps<{ accountLabel?: string; expireTime?: string }>();
 const emit = defineEmits<{ logout: [] }>();
@@ -13,6 +14,7 @@ const player = usePlayer();
 const { state } = player;
 const toast = useToast();
 const cache = useCache();
+const { openDevtools } = useWindowControls();
 // 解构后 mode / accent 是顶层 ref，模板里会自动解包成值。
 const { mode: themeMode, accent: themeAccent, setMode, setAccent } = useTheme();
 
@@ -159,6 +161,10 @@ onMounted(() => void refreshCache());
           <div class="row">
             <span class="label">重新加载界面</span>
             <button class="action" @click="reloadUI">重新加载</button>
+          </div>
+          <div class="row">
+            <span class="label">打开控制台</span>
+            <button class="action" @click="openDevtools">打开</button>
           </div>
           <div class="row">
             <span class="label">刷新收藏与歌单</span>

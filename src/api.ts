@@ -216,6 +216,7 @@ export const api = {
     invoke<void>("set_favorite", { trackId, favorite }),
 
   setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),
+  openDevtools: () => invoke<void>("open_devtools"),
 
   loadState: () => invoke<PersistedState>("load_state"),
   saveState: (snapshot: PersistedState) => invoke<void>("save_state", { snapshot }),

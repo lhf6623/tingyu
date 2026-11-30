@@ -14,7 +14,7 @@ const { current } = player;
 const toast = useToast();
 // 今日推荐的数据放在模块级 store：本页只展示摘要，完整列表在二级页，两处必须是同一份。
 const discover = useDiscover();
-const { feed, loading } = discover;
+const { feed, feedId, loading } = discover;
 
 const daily = computed(() => feed.value?.daily.tracks ?? []);
 const dayText = computed(() => feed.value?.daily.day ?? "");
@@ -29,10 +29,14 @@ const heroCovers = computed(() => {
 });
 
 /**
- * 「正在听今日推荐」看播放来源，不看当前曲在不在列表里：只比当前曲会误判，
- * 从收藏页播一首恰好也在推荐里的歌，队列其实是收藏列表。
+ * 「正在听今日推荐」要同时满足：来源是 discover、且来源 id 就是当前这批 feed 的 id。
+ * 只看 type 会在「换一批」后误判——那时队列还是旧的一批，但 feed 已经换成新的，
+ * 卡片不能顶着新列表说正在播。id 里带加载序号，换一批就对不上了。
+ * 仍不比当前曲在不在列表里：从收藏页播一首恰好也在推荐里的歌，来源不是 discover。
  */
-const playingDaily = computed(() => player.state.source?.type === "discover");
+const playingDaily = computed(
+  () => player.state.source?.type === "discover" && player.state.source.id === feedId.value,
+);
 const currentIndex = computed(() =>
   playingDaily.value ? player.state.cursor : -1,
 );
@@ -65,7 +69,7 @@ function reload() {
 
 function playAll() {
   if (daily.value.length) {
-    player.playList(daily.value, 0, { type: "discover", id: dayText.value });
+    player.playList(daily.value, 0, { type: "discover", id: feedId.value });
   }
 }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import Icon from "./Icon.vue";
-import { useWindowControls } from "../composables/useWindowControls";
+import WindowControls from "./WindowControls.vue";
 
 /** 全屏登录门：未登录时它是唯一渲染的内容，主界面所有功能都不挂载。 */
 defineProps<{
@@ -11,23 +11,14 @@ defineProps<{
 
 const emit = defineEmits<{ login: [] }>();
 
-// 无边框窗口没有原生标题栏，登录页必须自带窗口控制，否则关不掉也拖不动。
-const { maximized, minimize, toggleMaximize, close } = useWindowControls();
+// 无边框窗口没有原生标题栏，登录页必须自带窗口控制（WindowControls），否则关不掉也拖不动。
 </script>
 
 <template>
   <div class="login" data-tauri-drag-region>
     <div class="winbar" data-tauri-drag-region>
       <div class="drag" data-tauri-drag-region />
-      <button class="win" title="最小化" @click="minimize">
-        <Icon name="win-min" :size="15" />
-      </button>
-      <button class="win" :title="maximized ? '还原' : '最大化'" @click="toggleMaximize">
-        <Icon :name="maximized ? 'win-restore' : 'win-max'" :size="15" />
-      </button>
-      <button class="win close" title="关闭" @click="close">
-        <Icon name="close" :size="15" />
-      </button>
+      <WindowControls />
     </div>
 
     <div class="card">
@@ -112,24 +103,6 @@ const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 .drag {
   flex: 1;
   height: 100%;
-}
-
-.win {
-  width: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
-}
-
-.win:hover {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.win.close:hover {
-  color: #fff;
-  background: #c8443c;
 }
 
 .card {

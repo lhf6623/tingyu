@@ -30,6 +30,9 @@ pub async fn run_login(app: &AppHandle, client: &Client) -> Result<Session, AppE
                 .inner_size(460.0, 700.0)
                 .min_inner_size(380.0, 560.0)
                 .center()
+                // 无痕会话：授权页拿不到上次的账号 cookie，不会静默跳过授权直接回调。
+                // 否则「退出登录 → 再扫码」时官方页秒跳 hms://，看起来像点了就自动登入。
+                .incognito(true)
                 .on_navigation(move |url| {
                     if auth::is_callback(url) {
                         if let Some(tx) = nav_for_window.lock().ok().and_then(|mut slot| slot.take()) {
