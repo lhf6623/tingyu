@@ -7,6 +7,7 @@ import PlayerBar from "./components/PlayerBar.vue";
 import QueuePane from "./components/QueuePane.vue";
 import LyricsOverlay from "./components/LyricsOverlay.vue";
 import LoginView from "./components/LoginView.vue";
+import ScrollPane from "./components/ScrollPane.vue";
 import DiscoverView from "./views/DiscoverView.vue";
 import DailyView from "./views/DailyView.vue";
 import FavoritesView from "./views/FavoritesView.vue";
@@ -56,12 +57,9 @@ const view = computed(() => VIEWS[route.value.name]);
 const queueVisible = computed(
   () => state.queueOpen && !!auth.value?.authenticated && !state.lyricsOpen,
 );
-const viewKey = computed(() => {
-  const current = route.value;
-  return current.name === "playlist" || current.name === "album" || current.name === "artist"
-    ? `${current.name}:${current.id}`
-    : current.name;
-});
+// 滚动条按页面类型隔离：每种页面一个实例，同类内容（歌单 A→B）复用同一实例。
+// 详情页内容切换由各 view 自己 watch props.id 重载，避免显示上一个内容的数据。
+const viewKey = computed(() => route.value.name);
 
 const keepKey = computed(() => `${cache.version.value}:${viewKey.value}`);
 
@@ -222,8 +220,10 @@ onBeforeUnmount(() => {
 
       <div class="stage-body">
         <main class="main">
-          <KeepAlive :max="10">
-            <component :is="view" :key="keepKey" v-bind="viewProps" />
+          <KeepAlive :max="20">
+            <ScrollPane :key="keepKey">
+              <component :is="view" v-bind="viewProps" />
+            </ScrollPane>
           </KeepAlive>
         </main>
 
@@ -281,8 +281,6 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  padding: 20px 24px 0;
 }
 
 .toasts {

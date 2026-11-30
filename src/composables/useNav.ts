@@ -18,10 +18,16 @@ const backStack = ref<Route[]>([]);
 /** 前进栈：被返回操作让出的页面，前进时按后进先出取回。 */
 const forwardStack = ref<Route[]>([]);
 
-/** 路由身份：主栏目按 name，详情页按 name + id（与 App.vue 的缓存 key 规则一致）。 */
+/**
+ * 路由身份，只用于历史栈去重：同一个内容不重复压栈。
+ * 与 App.vue 的视图 key 是两套规则——那边只按 name 隔离滚动条，这里必须带内容 id，
+ * 否则「歌单 A → 歌单 B」会被当成同一页，back 回不去 A。
+ */
 function routeKey(value: Route): string {
   switch (value.name) {
     case "playlist":
+      // 自建/公开歌单的 id 空间不同，可能重号，必须带 kind。
+      return `playlist:${value.kind}:${value.id}`;
     case "album":
     case "artist":
       return `${value.name}:${value.id}`;

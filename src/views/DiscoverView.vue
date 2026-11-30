@@ -6,12 +6,14 @@ import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "
 import { useDiscover } from "../composables/useDiscover";
 import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
+import { useScroll } from "../composables/useScroll";
 import { useToast } from "../composables/useToast";
 
 const nav = useNav();
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
+const scroll = useScroll();
 // 今日推荐的数据放在模块级 store：本页只展示摘要，完整列表在二级页，两处必须是同一份。
 const discover = useDiscover();
 const { feed, feedId, loading } = discover;
@@ -62,8 +64,9 @@ function openDaily() {
   if (daily.value.length) nav.go({ name: "daily" });
 }
 
-/** 换一批：轮次 +1 绕过当天缓存，二级页看到的是同一批。 */
+/** 换一批：轮次 +1 绕过当天缓存，二级页看到的是同一批。内容换了就回顶。 */
 function reload() {
+  scroll.toTop();
   void discover.load(true);
 }
 

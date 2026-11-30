@@ -58,7 +58,16 @@ function select(name: Route["name"]) {
   nav.goRoot({ name } as Route);
 }
 
+/** 上次点开的歌单与时间：一次点击若被重复派发（双击/冒泡），别创建两个 PlaylistView 实例。 */
+let lastOpenKey = "";
+let lastOpenAt = 0;
+
 function openPlaylist(playlist: Playlist) {
+  const key = `${playlist.kind}:${playlist.id}`;
+  const now = Date.now();
+  if (key === lastOpenKey && now - lastOpenAt < 300) return;
+  lastOpenKey = key;
+  lastOpenAt = now;
   nav.go({
     name: "playlist",
     id: playlist.id,

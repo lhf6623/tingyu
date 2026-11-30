@@ -6,6 +6,8 @@ import { api, errorText, type AlbumCard, type ArtistMeta, type Track } from "../
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
+import { useScroll } from "../composables/useScroll";
+import { sharedFirstPage } from "../composables/useFirstPage";
 import { useToast } from "../composables/useToast";
 
 const props = defineProps<{ id: string; title: string }>();
@@ -14,6 +16,7 @@ const nav = useNav();
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
+const scroll = useScroll();
 
 const FEATURED_COUNT = 20;
 type Tab = "featured" | "all" | "albums";
@@ -34,6 +37,8 @@ const loading = ref(true);
 const loadError = ref(false);
 let firstActivation = true;
 let inFlight = false;
+/** 同类页面复用实例，切歌手时丢掉在途的旧响应，别让旧歌手覆盖新歌手。 */
+let loadSeq = 0;
 
 const meta = computed(() => {
   const total = artist.value?.count;
@@ -64,19 +69,25 @@ const canLoadMore = computed(
 async function load() {
   if (inFlight) return;
   inFlight = true;
+  const seq = ++loadSeq;
   loading.value = true;
   loadError.value = false;
   try {
-    const page = await api.artist(props.id);
+    // 首屏跨实例共享：同一歌手被挂了多份时也只打一次上游。
+    const page = await sharedFirstPage(`artist:${props.id}`, () => api.artist(props.id));
+    if (seq !== loadSeq) return;
     artist.value = page.artist;
     featured.value = page.items.slice(0, FEATURED_COUNT);
     albums.value = page.albums;
   } catch (error) {
+    if (seq !== loadSeq) return;
     loadError.value = true;
     toast.error(`加载歌手失败：${errorText(error)}`);
   } finally {
-    inFlight = false;
-    loading.value = false;
+    if (seq === loadSeq) {
+      inFlight = false;
+      loading.value = false;
+    }
   }
 }
 
@@ -86,6 +97,7 @@ async function loadNextAlbum() {
   if (allLoading.value) return;
   const album = albums.value[albumCursor.value];
   if (!album) return;
+  const seq = loadSeq;
   allLoading.value = true;
   allError.value = false;
   try {
@@ -94,6 +106,7 @@ async function loadNextAlbum() {
     // 单张专辑一般一页就够，超出 100 首才翻页（专辑接口支持 start/limit）
     do {
       const page = await api.album(album.id, start, 100);
+      if (seq !== loadSeq) return;
       pageItems = page.items;
       for (const track of pageItems) {
         if (seen.has(track.id)) continue;
@@ -103,12 +116,14 @@ async function loadNextAlbum() {
       if (!page.hasMore) break;
       start = page.nextStart;
     } while (pageItems.length);
+    if (seq !== loadSeq) return;
     albumCursor.value += 1;
   } catch (error) {
+    if (seq !== loadSeq) return;
     allError.value = true;
     toast.error(`加载专辑「${album.title}」失败：${errorText(error)}`);
   } finally {
-    allLoading.value = false;
+    if (seq === loadSeq) allLoading.value = false;
   }
 }
 
@@ -134,14 +149,35 @@ onActivated(() => {
   if (loadError.value) void load();
 });
 
-const source = { type: "artist" as const, id: props.id };
+// 页面按类型复用：切到另一个歌手时清空全部状态重载并回顶。
+// inFlight 要手动复位——旧请求的 finally 因 seq 不匹配不会再清它。
+watch(
+  () => props.id,
+  () => {
+    tab.value = "featured";
+    artist.value = null;
+    featured.value = [];
+    allTracks.value = [];
+    albums.value = [];
+    seen.clear();
+    albumCursor.value = 0;
+    allLoading.value = false;
+    allError.value = false;
+    loadError.value = false;
+    inFlight = false;
+    scroll.toTop();
+    void load();
+  },
+);
+
+const source = computed(() => ({ type: "artist" as const, id: props.id }));
 
 function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0, source);
+  if (tracks.value.length) player.playList(tracks.value, 0, source.value);
 }
 
 function play(track: Track, index: number) {
-  player.playList(tracks.value, index, source);
+  player.playList(tracks.value, index, source.value);
 }
 
 function openAlbum(album: AlbumCard) {
