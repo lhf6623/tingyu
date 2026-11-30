@@ -21,11 +21,13 @@ import { useCache } from "./composables/useCache";
 import { useDiscover } from "./composables/useDiscover";
 import { useNav } from "./composables/useNav";
 import { usePlayer } from "./composables/usePlayer";
+import { useShortcuts, type ShortcutAction } from "./composables/useShortcuts";
 import { useToast } from "./composables/useToast";
 
 const nav = useNav();
 const route = nav.route;
 const player = usePlayer();
+const shortcuts = useShortcuts();
 const { state } = player;
 const { toasts, error: toastError } = useToast();
 
@@ -142,43 +144,39 @@ async function doRelogin() {
   await doLogin();
 }
 
+/** 快捷键动作的唯一执行入口；具体键位由 useShortcuts 的绑定表决定。 */
+function runShortcut(action: ShortcutAction) {
+  switch (action) {
+    case "toggle":
+      player.toggle();
+      break;
+    case "next":
+      player.next();
+      break;
+    case "previous":
+      player.previous();
+      break;
+  }
+}
+// 应用内 keydown 与全局快捷键回调都走同一条分发：未登录时不驱动看不见的播放器。
+shortcuts.onAction((action) => {
+  if (!auth.value?.authenticated) return;
+  runShortcut(action);
+});
+
 function onKeydown(event: KeyboardEvent) {
+  // 设置页正在录制新快捷键，捕获层已拦下事件，这里再让路一次。
+  if (shortcuts.recording.value) return;
   // 未登录时主界面没有挂载，快捷键不应驱动一个看不见的播放器。
   if (!auth.value?.authenticated) return;
   const target = event.target as HTMLElement | null;
   if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
 
-  switch (event.key) {
-    case "Escape":
-      // 歌词覆盖层吃掉 Esc，避免顺带触发其他关闭行为。
-      if (!state.lyricsOpen) return;
-      event.preventDefault();
-      player.closeLyrics();
-      break;
-    case " ":
-      event.preventDefault();
-      player.toggle();
-      break;
-    case "ArrowRight":
-      event.preventDefault();
-      player.seek(Math.min(player.progress.value + 5 / Math.max(state.duration, 1), 1));
-      break;
-    case "ArrowLeft":
-      event.preventDefault();
-      player.seek(Math.max(player.progress.value - 5 / Math.max(state.duration, 1), 0));
-      break;
-    case "ArrowUp":
-      event.preventDefault();
-      player.setVolume(state.volume + 0.05);
-      break;
-    case "ArrowDown":
-      event.preventDefault();
-      player.setVolume(state.volume - 0.05);
-      break;
-    default:
-      break;
-  }
+  // 未绑定的组合不 preventDefault，浏览器/系统默认行为（Ctrl+R 等）不受影响。
+  const action = shortcuts.findAction(shortcuts.comboFromEvent(event) ?? "");
+  if (!action) return;
+  event.preventDefault();
+  shortcuts.dispatch(action);
 }
 
 onMounted(async () => {

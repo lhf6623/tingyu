@@ -140,6 +140,8 @@ fn main() {
                 .with_state_flags(state_flags)
                 .build(),
         )
+        // 全局快捷键：注册/注销由前端经 JS API 调用，回调也回前端统一走播放编排。
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             // 窗口此时已被 window-state 插件恢复过，这里只兜「首次启动 / 恢复出异常小尺寸」。
             ensure_window_size(app.handle());

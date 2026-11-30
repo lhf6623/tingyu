@@ -28,6 +28,7 @@ tauri-plugin-window-state = "2"
 # 主播放引擎：音源与 Now Playing 同进程，控制中心的按钮集 / 封面 / 队列信息才归我们。
 rodio = "0.21.1"
 stream-download = { version = "0.15.1", features = ["reqwest-rustls"] }
+tauri-plugin-global-shortcut = "2.0.0-rc.2"
 
 # 系统媒体控制：MPNowPlayingInfoCenter 与 MPRemoteCommandCenter 全部由原生持有，
 # 前端不碰 mediaSession。objc2 / block2 已经是 tauri 的传递依赖。
