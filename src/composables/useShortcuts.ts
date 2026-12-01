@@ -4,14 +4,14 @@ import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
 /**
  * 快捷键（模块级单例）。每个动作一套键位 + 一个「全局」开关：
  *
- * - 未勾选全局：窗口聚焦时经 App.vue 的 keydown 查表执行；
+ * - 未勾选全局：窗口聚焦时经 usePlaybackShortcuts 的 keydown 查表执行；
  * - 勾选全局：注册为系统级快捷键（tauri-plugin-global-shortcut），
  *   未聚焦也生效；聚焦时同样由系统回调触发，所以应用内查表会跳过
  *   已勾选全局的动作，避免一次按键执行两遍。
  *
  * 绑定存 localStorage（与主题同一路数）；组合串格式固定为
  * 「Ctrl+Alt+Shift+Meta+键」按此顺序拼接。设置页录制新键时由本模块的
- * window 捕获监听接管按键并 stopPropagation，App.vue 见到 recording
+ * 窗口捕获监听接管按键并 stopPropagation，usePlaybackShortcuts 见到 recording
  * 标志也会让路，双保险避免录制时误触发播放。
  */
 export type ShortcutAction = "toggle" | "next" | "previous";
@@ -138,7 +138,7 @@ const globalOn = ref(loadGlobalFlags());
 const recording = ref<ShortcutAction | null>(null);
 const error = ref("");
 
-/** 动作分发：应用内 keydown 与全局回调都汇到这里，由 App.vue 注册真正执行。 */
+/** 动作分发：应用内 keydown 与全局回调都汇到这里，由 usePlaybackShortcuts 注册真正执行。 */
 type ActionHandler = (action: ShortcutAction) => void;
 const handlers = new Set<ActionHandler>();
 
@@ -269,7 +269,7 @@ let installed = false;
 function install() {
   if (installed) return;
   installed = true;
-  // 捕获阶段挂 window，先于 App.vue 的冒泡监听；配合 stopPropagation
+  // 捕获阶段挂 window，先于主界面的冒泡监听；配合 stopPropagation
   // 保证录制中的按键不会被快捷键执行层吃掉。
   window.addEventListener("keydown", onRecordKeydown, true);
   // 启动即按存档恢复全局注册；失败静默，设置页改动时会再次同步。

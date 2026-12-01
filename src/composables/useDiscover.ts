@@ -111,7 +111,7 @@ export function useDiscover() {
     dayTimer = undefined;
   }
 
-  /** App.vue 在登录状态变化时同步进来，唤醒监听据此决定要不要拉数据。 */
+  /** useAuth 在登录状态变化时同步进来，唤醒监听据此决定要不要拉数据。 */
   function setAuthed(value: boolean): void {
     authed = value;
   }

@@ -1,288 +1,52 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { listen } from "@tauri-apps/api/event";
-import TitleBar from "./components/TitleBar.vue";
-import SideBar from "./components/SideBar.vue";
-import PlayerBar from "./components/PlayerBar.vue";
-import QueuePane from "./components/QueuePane.vue";
-import LyricsOverlay from "./components/LyricsOverlay.vue";
-import LoginView from "./components/LoginView.vue";
-import { api, errorText, type AuthStatus } from "./api";
-import { useCache } from "./composables/useCache";
-import { useDiscover } from "./composables/useDiscover";
-import { resetHistoryFloor } from "./composables/useHistoryNav";
-import { usePlayer } from "./composables/usePlayer";
-import { useShortcuts, type ShortcutAction } from "./composables/useShortcuts";
-import { useToast } from "./composables/useToast";
+import { computed, onBeforeUnmount, onMounted, shallowRef } from "vue";
+import BootScreen from "./components/BootScreen.vue";
+import ToastHost from "./components/ToastHost.vue";
+import { useAuth } from "./composables/useAuth";
 
-const router = useRouter();
-const route = useRoute();
-const player = usePlayer();
-const shortcuts = useShortcuts();
-const { state } = player;
-const { toasts, error: toastError } = useToast();
+/**
+ * 应用根：路由出口 + 提示层 + 启动加载页。
+ *
+ * 启动流程：加载动画盖住窗口 → 确认会话（路由守卫 await 的是同一个 Promise）→
+ * 有会话进内容页，没有就落到 /login。这里不判断登录态，只管加载页什么时候撤。
+ */
+const BOOT_MIN_MS = 420;
 
-const auth = ref<AuthStatus | null>(null);
-const cache = useCache();
-/** 换账号时清掉今日推荐，别让新账号看到上一个账号挑的歌。 */
-const discover = useDiscover();
-const booting = ref(true);
-const loggingIn = ref(false);
-const loginError = ref("");
-let unlistenTray: (() => void) | undefined;
+const { checking, ensureLoaded } = useAuth();
+const minElapsed = shallowRef(false);
+let holdTimer: number | undefined;
 
-const queueVisible = computed(
-  () => state.queueOpen && !!auth.value?.authenticated && !state.lyricsOpen,
-);
-// 一个 URL 一个页面实例：歌单 A 和 B、不同歌手各占一份 KeepAlive 缓存，
-// 页面自己就是滚动容器，滚动位置跟着实例走，不再需要「复用实例 + watch props 重载」那套补丁。
-// cache.version 一变（登录/退出/设置页刷新）所有 key 全变，下次进入重新拉数据。
-const paneKey = computed(() => `${cache.version.value}:${route.fullPath}`);
+// 启动即确认会话；首屏导航的守卫 await 的是同一个 Promise。
+void ensureLoaded();
 
-// 设置页需要账号信息，其余页面只吃路由参数（props: true），这里只补这一个。
-const viewProps = computed(() =>
-  route.name === "settings"
-    ? {
-        accountLabel: auth.value?.accountLabel,
-        expireTime: auth.value?.musicExpireTime,
-      }
-    : {},
-);
-
-/** 登录状态切换后回到发现页：历史基线抬到当前位置，返回按钮不跨会话回退。 */
-function resetToDiscover() {
-  void router.replace({ name: "discover" }).then(() => resetHistoryFloor());
-}
-
-async function refreshAuth() {
-  try {
-    auth.value = await api.authStatus();
-  } catch (error) {
-    toastError(`无法读取登录状态：${errorText(error)}`);
-  } finally {
-    // 启动即有会话时放行今日推荐；未登录时拦住唤醒监听。
-    discover.setAuthed(auth.value?.authenticated === true);
-    booting.value = false;
-  }
-}
-
-async function doLogin() {
-  if (loggingIn.value) return;
-  loggingIn.value = true;
-  loginError.value = "";
-  try {
-    auth.value = await api.login();
-    discover.setAuthed(true);
-    cache.invalidate();
-    discover.reset();
-    resetToDiscover();
-  } catch (error) {
-    loginError.value = errorText(error);
-  } finally {
-    loggingIn.value = false;
-  }
-}
-
-async function doLogout() {
-  try {
-    await api.logout();
-  } catch (error) {
-    toastError(errorText(error));
-  }
-  auth.value = { authenticated: false };
-  // 退出后覆盖层不能继续挂在登录门上面。
-  player.closeLyrics();
-  // 会话已清，停掉播放引擎：否则曲终自动切下一首时会拿着失效会话去要播放地址，
-  // 登录页上弹「播放失败」；stopPlayback 自增 seq，在途的旧事件错误一并丢弃。
-  player.stopPlayback();
-  // 唤醒监听是模块级单例，退出后仍在；关掉开关防止它在登录页拉今日推荐。
-  discover.setAuthed(false);
-  cache.invalidate();
-  discover.reset();
-  resetToDiscover();
-}
-
-/** 重新登录：先清掉旧会话再走一遍扫码，避免残留的音乐 Token 继续被使用。 */
-async function doRelogin() {
-  try {
-    await api.logout();
-  } catch {
-    // 清不掉也要继续，否则用户会被卡在旧的失效会话里。
-  }
-  auth.value = { authenticated: false };
-  player.closeLyrics();
-  player.stopPlayback();
-  discover.setAuthed(false);
-  cache.invalidate();
-  await doLogin();
-}
-
-/** 快捷键动作的唯一执行入口；具体键位由 useShortcuts 的绑定表决定。 */
-function runShortcut(action: ShortcutAction) {
-  switch (action) {
-    case "toggle":
-      player.toggle();
-      break;
-    case "next":
-      player.next();
-      break;
-    case "previous":
-      player.previous();
-      break;
-  }
-}
-// 应用内 keydown 与全局快捷键回调都走同一条分发：未登录时不驱动看不见的播放器。
-shortcuts.onAction((action) => {
-  if (!auth.value?.authenticated) return;
-  runShortcut(action);
+onMounted(() => {
+  // 本地会话检查通常只有几毫秒，不兜底的话加载动画只会闪一下，更像卡了一下。
+  holdTimer = window.setTimeout(() => (minElapsed.value = true), BOOT_MIN_MS);
 });
 
-function onKeydown(event: KeyboardEvent) {
-  // 设置页正在录制新快捷键，捕获层已拦下事件，这里再让路一次。
-  if (shortcuts.recording.value) return;
-  // 未登录时主界面没有挂载，快捷键不应驱动一个看不见的播放器。
-  if (!auth.value?.authenticated) return;
-  const target = event.target as HTMLElement | null;
-  if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+onBeforeUnmount(() => window.clearTimeout(holdTimer));
 
-  // 未绑定的组合不 preventDefault，浏览器/系统默认行为（Ctrl+R 等）不受影响。
-  const action = shortcuts.findAction(shortcuts.comboFromEvent(event) ?? "");
-  if (!action) return;
-  event.preventDefault();
-  shortcuts.dispatch(action);
-}
-
-onMounted(async () => {
-  void player.hydrate();
-  void refreshAuth();
-  window.addEventListener("keydown", onKeydown);
-  // 托盘菜单的播放控制由 Rust 侧发事件过来，音频元素只在前端。
-  unlistenTray = await listen<string>("tray-player", (event) => {
-    if (!auth.value?.authenticated) return;
-    if (event.payload === "toggle") player.toggle();
-    else if (event.payload === "next") player.next();
-    else if (event.payload === "previous") player.previous();
-  });
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", onKeydown);
-  unlistenTray?.();
-});
+/** 会话已确认，且加载动画至少露过脸——两条都满足才撤。 */
+const booting = computed(() => checking.value || !minElapsed.value);
 </script>
 
 <template>
-  <LoginView
-    v-if="!auth?.authenticated"
-    :booting="booting"
-    :logging-in="loggingIn"
-    :error="loginError"
-    @login="doLogin"
-  />
-
-  <div v-else class="app">
-    <SideBar
-      :authenticated="!!auth?.authenticated"
-      :account-label="auth?.accountLabel"
-      :expire-time="auth?.musicExpireTime"
-      @logout="doLogout"
-      @relogin="doRelogin"
-    />
-
-    <!-- 右侧整块是浮在底层之上的「第二层」，四边留白 + 圆角 + 投影做出视觉差 -->
-    <div class="stage">
-      <TitleBar />
-
-      <div class="stage-body">
-        <main class="main">
-          <RouterView v-slot="{ Component }">
-            <KeepAlive :max="20">
-              <component :is="Component" :key="paneKey" v-bind="viewProps" />
-            </KeepAlive>
-          </RouterView>
-        </main>
-
-      </div>
-
-      <PlayerBar />
-      <QueuePane v-if="queueVisible" />
-    </div>
-
-    <LyricsOverlay />
-  </div>
-
-  <div class="toasts">
-    <div v-for="item in toasts" :key="item.id" class="toast" :class="{ bad: item.bad }">
-      {{ item.text }}
-    </div>
-  </div>
+  <!-- 内容页先挂载（数据在加载页底下先拉起来），加载页淡出时直接露出成品 -->
+  <RouterView />
+  <ToastHost />
+  <Transition name="boot">
+    <BootScreen v-if="booting" />
+  </Transition>
 </template>
 
 <style scoped>
-/* 整窗是底层：左侧导航直接坐在这层色上；右侧 stage 与它之间留 10px 沟，
- * 让投影和圆角有地方落，形成「左在后、右在前」的层次。 */
-.app {
-  height: 100%;
-  display: grid;
-  grid-template-columns: var(--nav-w) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  column-gap: 10px;
-  padding: 10px 10px 10px 0;
-  background: var(--base);
-}
-
-.stage {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-  background: var(--bg);
-  border-radius: var(--r-xl);
-  box-shadow: var(--stage-shadow);
-}
-
-.stage-body {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-}
-
-.main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.toasts {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--player-h) + 16px);
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
+.boot-leave-active {
+  transition: opacity 0.2s ease;
+  /* 淡出期间别再挡住底下已经能用的界面 */
   pointer-events: none;
-  z-index: 20;
 }
 
-.toast {
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-  border-radius: var(--r-md);
-  padding: 6px 14px;
-  max-width: 60vw;
-}
-
-.toast.bad {
-  color: var(--danger);
+.boot-leave-to {
+  opacity: 0;
 }
 </style>

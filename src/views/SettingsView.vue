@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api, errorText } from "../api";
+import { useAuth } from "../composables/useAuth";
 import { useCache } from "../composables/useCache";
 import { usePlayer, type PlayMode } from "../composables/usePlayer";
 import {
@@ -14,8 +15,8 @@ import { ACCENTS, THEME_MODES, useTheme } from "../composables/useTheme";
 import { useToast } from "../composables/useToast";
 import { useWindowControls } from "../composables/useWindowControls";
 
-const props = defineProps<{ accountLabel?: string; expireTime?: string }>();
-const emit = defineEmits<{ logout: [] }>();
+// 账号信息直接读会话 store：外壳不再按路由特判后往下传 props。
+const { accountLabel, expireTime, logout } = useAuth();
 
 const player = usePlayer();
 const { state } = player;
@@ -61,7 +62,7 @@ const cacheText = computed(() => {
 });
 
 const expireText = computed(() => {
-  const raw = props.expireTime;
+  const raw = expireTime.value;
   if (!raw || raw.length < 8) return "未知";
   return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
 });
@@ -238,7 +239,7 @@ onMounted(() => void refreshCache());
           <h3>账号</h3>
           <div class="row">
             <span class="label">当前账号</span>
-            <span class="value static">{{ props.accountLabel ?? "未登录" }}</span>
+            <span class="value static">{{ accountLabel ?? "未登录" }}</span>
           </div>
           <div class="row">
             <span class="label">音乐会话到期</span>
@@ -246,7 +247,7 @@ onMounted(() => void refreshCache());
           </div>
           <div class="row">
             <span class="label">退出登录</span>
-            <button class="danger" @click="emit('logout')">退出</button>
+            <button class="danger" @click="logout()">退出</button>
           </div>
           <p class="note">会话失效后需重新扫码登录。</p>
         </div>

@@ -36,9 +36,13 @@ src-tauri/src/
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（8 个命令）
   media.rs       系统媒体控制：macOS Now Playing（Windows 上是空实现）
 src/
-  router.ts      路由表（9 个页面，详情页参数从 URL 取）
+  router.ts      路由表：/login + MainLayout 下的 9 个页面（详情页参数从 URL 取）
+  App.vue        根：启动加载页 + 路由出口 + 全局提示
+  layouts/       MainLayout：已登录外壳（侧栏 + 标题栏 + 路由出口 + 播放栏 + 歌词层）
+  views/         页面：登录门与各业务页
+  components/    外壳零件与列表组件
+  composables/   模块级状态：会话 / 播放器 / 快捷键 / 缓存
   api.ts         invoke 封装与类型
-  App.vue        外壳：侧栏 + 路由出口 + 播放栏 + 歌词面板
   styles.css     设计变量（明暗两套）
 ```
 

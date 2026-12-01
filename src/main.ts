@@ -1,6 +1,8 @@
 import { createApp } from "vue";
 import App from "./App.vue";
 import { router } from "./router";
+import { installAuth } from "./composables/useAuth";
+import { usePlayer } from "./composables/usePlayer";
 import { initTheme } from "./composables/useTheme";
 import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
@@ -10,6 +12,12 @@ initTheme();
 
 // 全局装一次：失焦窗口点拖拽区时只激活、不拖拽，避免 macOS 上窗口跳位。
 installDragFocusGuard();
+
+// 会话规则接到路由上：没登录进不了主界面，已登录也不停在登录页。
+installAuth(router);
+
+// 恢复上次的队列与播放偏好（只恢复状态，不自动播放）。
+void usePlayer().hydrate();
 
 // 桌面应用不弹浏览器原生右键菜单（检查元素、返回等），列表里的自定义菜单照常触发。
 // 输入框/可编辑区域保留原生菜单，否则复制粘贴会很难用。

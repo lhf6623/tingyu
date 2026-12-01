@@ -1,25 +1,16 @@
 <script setup lang="ts">
-import Icon from "./Icon.vue";
-import WindowControls from "./WindowControls.vue";
+import Icon from "../components/Icon.vue";
+import WindowBar from "../components/WindowBar.vue";
+import { useAuth } from "../composables/useAuth";
 
-/** 全屏登录门：未登录时它是唯一渲染的内容，主界面所有功能都不挂载。 */
-defineProps<{
-  booting: boolean;
-  loggingIn: boolean;
-  error: string;
-}>();
-
-const emit = defineEmits<{ login: [] }>();
-
-// 无边框窗口没有原生标题栏，登录页必须自带窗口控制（WindowControls），否则关不掉也拖不动。
+/** 全屏登录门：没有会话时它是唯一的路由页，主界面整层都不挂载。 */
+const { loggingIn, loginError, login } = useAuth();
 </script>
 
 <template>
   <div class="login" data-tauri-drag-region>
-    <div class="winbar" data-tauri-drag-region>
-      <div class="drag" data-tauri-drag-region />
-      <WindowControls />
-    </div>
+    <!-- 无边框窗口没有原生标题栏：窗口控制得自己带，否则关不掉也拖不动。 -->
+    <WindowBar />
 
     <div class="card">
       <!-- 唱片 + 海浪：音乐小岛的品牌标记，手写 SVG，不引入素材 -->
@@ -39,38 +30,32 @@ const emit = defineEmits<{ login: [] }>();
       <h1 class="brand">听屿</h1>
       <p class="slogan">一座只放你自己音乐的小岛</p>
 
-      <template v-if="booting">
-        <p class="checking">正在检查登录状态…</p>
-      </template>
+      <div class="mark" />
+      <p class="desc">扫码登录，收听你已有权益的音乐。</p>
 
-      <template v-else>
-        <div class="mark" />
-        <p class="desc">扫码登录，收听你已有权益的音乐。</p>
+      <ul class="features">
+        <li>
+          <Icon name="spark" :size="15" />
+          <span>官方扫码授权，不接触你的密码</span>
+        </li>
+        <li>
+          <Icon name="note" :size="15" />
+          <span>只在本机保存最小音乐会话</span>
+        </li>
+        <li>
+          <Icon name="heart" :size="15" />
+          <span>不下载、不解密、不转码</span>
+        </li>
+      </ul>
 
-        <ul class="features">
-          <li>
-            <Icon name="spark" :size="15" />
-            <span>官方扫码授权，不接触你的密码</span>
-          </li>
-          <li>
-            <Icon name="note" :size="15" />
-            <span>只在本机保存最小音乐会话</span>
-          </li>
-          <li>
-            <Icon name="heart" :size="15" />
-            <span>不下载、不解密、不转码</span>
-          </li>
-        </ul>
+      <button class="primary" :disabled="loggingIn" @click="login()">
+        <Icon name="spark" :size="16" />
+        {{ loggingIn ? "等待授权…" : "扫码登录" }}
+      </button>
 
-        <button class="primary" :disabled="loggingIn" @click="emit('login')">
-          <Icon name="spark" :size="16" />
-          {{ loggingIn ? "等待授权…" : "扫码登录" }}
-        </button>
+      <p v-if="loginError" class="error">{{ loginError }}</p>
 
-        <p v-if="error" class="error">{{ error }}</p>
-
-        <p class="footnote">登录即表示你确认仅播放本人账号已有权益的音频</p>
-      </template>
+      <p class="footnote">登录即表示你确认仅播放本人账号已有权益的音频</p>
     </div>
   </div>
 </template>
@@ -85,24 +70,6 @@ const emit = defineEmits<{ login: [] }>();
   position: relative;
   overflow: hidden;
   background: var(--base);
-}
-
-/* 窗口按钮挂在最上沿，和主界面标题栏保持同一套操作位置 */
-.winbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--titlebar-h);
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
-  z-index: 2;
-}
-
-.drag {
-  flex: 1;
-  height: 100%;
 }
 
 .card {
@@ -133,12 +100,6 @@ const emit = defineEmits<{ login: [] }>();
   margin-top: 7px;
   font-size: 12px;
   letter-spacing: 1px;
-  color: var(--faint);
-}
-
-.checking {
-  margin-top: 34px;
-  font-size: 12px;
   color: var(--faint);
 }
 
