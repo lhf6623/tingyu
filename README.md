@@ -13,7 +13,8 @@
 | 层 | 选型 | 说明 |
 |---|---|---|
 | 外壳 | Tauri v2 | Windows WebView2 / macOS WKWebView |
-| 后端 | Rust | 协议、凭据、HTTP 全部在主进程侧 |
+| 后端 | Rust | 协议、凭据、HTTP、音频解码全部在主进程侧 |
+| 播放 | `rodio` + `stream-download` | 边下边解，音频不落盘 |
 | 前端 | Vue 3 + TS + Vite | 无 UI 框架，手写 CSS |
 | 凭据 | `keyring` crate | Windows 凭据管理器 / macOS Keychain |
 | HTTP | `reqwest` + rustls | 不依赖系统 OpenSSL |
@@ -22,15 +23,17 @@
 
 ```
 src-tauri/src/
-  main.rs        入口、插件注册、命令表
+  main.rs        入口、插件注册、托盘、31 个命令注册
   auth.rs        PKCE、state 校验、Digest 头、回调判定
-  api.rs         音乐服务接口（13 个端点）
+  api.rs         上游接口（账号 2 个、业务 14 个、资源下载 1 个）
   parse.rs       响应归一化（contentExInfo 二次解析规则同参考实现）
   lyrics.rs      LRC 解析 + 歌词资源提取
   login.rs       内置登录窗口 + hms:// 回调拦截
   store.rs       keyring 会话
   state.rs       state.json + 歌词缓存
-  commands.rs    IPC 白名单（18 个命令）
+  commands.rs    IPC 白名单（23 个命令）
+  player.rs      主播放引擎：rodio 出声 + 播放时钟事件（8 个命令）
+  media.rs       系统媒体控制：macOS Now Playing（Windows 上是空实现）
 src/
   api.ts         invoke 封装与类型
   App.vue        外壳：侧栏 + 视图切换 + 播放栏 + 歌词面板
@@ -56,9 +59,11 @@ pnpm test                 # Rust 单测
 
 | 产物 | 路径 | 体积 |
 |---|---|---|
-| 裸 exe | `target/release/music-desktop.exe` | 4.7 MiB |
-| MSI | `target/release/bundle/msi/音乐_0.1.0_x64_zh-CN.msi` | 2.45 MiB |
-| NSIS | `target/release/bundle/nsis/音乐_0.1.0_x64-setup.exe` | 1.85 MiB |
+| 裸 exe | `src-tauri/target/release/tingyu.exe` | 6.5 MiB |
+| MSI | `src-tauri/target/release/bundle/msi/听屿_0.1.0_x64_zh-CN.msi` | 3.1 MiB |
+| NSIS | `src-tauri/target/release/bundle/nsis/听屿_0.1.0_x64-setup.exe` | 2.4 MiB |
+
+体积记录自 `src-tauri/target/release/` 里的真实产物（2026-11-30 构建）。裸 exe 跟 crate 名走，所以叫 `tingyu.exe`；安装包用产品名「听屿」。
 
 **中文产品名会让 MSI 打包失败**（`error LGHT0311: code page '1252'`）。WiX 默认用 `en-US.wxl`，代码页容纳不下中文。`tauri.conf.json` 里已经固定：
 
@@ -93,17 +98,17 @@ pnpm test                 # Rust 单测
 | 歌词：独立整页（封面 + 逐行歌词，当前句居中，点句跳转），支持翻译行 | 代码完成，待验证 |
 | 播放队列：右侧面板查看/跳转/移除/清空，右键「下一首播放」「加入队列」 | 代码完成 |
 | 音质切换（标准 / 无损） | 代码完成，待验证 |
-| 快捷键（空格、方向键） | 代码完成 |
+| 快捷键：播放/暂停、上一首、下一首，设置页可改键位、可勾选全局 | 代码完成，待验证 |
 | 托盘图标 + 关闭到托盘 + 托盘控制上一首/播放暂停/下一首 | 代码完成，实测关闭被拦截 |
 | 自绘标题栏（最小化/最大化/关闭 + 顶部全局搜索） | 代码完成 |
-| 媒体键（系统 SMTC / MPRIS）、迷你播放器 | 未开始 |
+| 媒体键（系统 SMTC / MPRIS）、迷你播放器 | 未开始（Windows 上没有可验证的系统媒体控件） |
 
 ## 持久化
 
 | 数据 | 位置 | 说明 |
 |---|---|---|
 | 音乐会话（token / snsUserID） | Windows 凭据管理器 / macOS Keychain（`keyring`） | 不含账号 AT/RT |
-| 队列 + 当前曲 + 音量 + 播放模式 + 音质 + 队列面板开合 | `%APPDATA%\com.hf.music.desktop\state.json` | 400ms 防抖写入，先写临时文件再改名；恢复后**不自动播放** |
+| 队列 + 播放来源 + 音量 + 播放模式 + 音质 + 队列面板开合 + 关闭到托盘开关 | `%APPDATA%\com.hf.music.desktop\state.json` | 400ms 防抖写入，先写临时文件再改名；恢复后**不自动播放** |
 | 歌词文本 | `%LOCALAPPDATA%\com.hf.music.desktop\lyrics\*.json` | 90 天过期，按曲目哈希命名；设置页可查看占用并清除 |
 | 窗口尺寸 / 位置 | 插件 `tauri-plugin-window-state` | 退出时落盘，启动时恢复 |
 
@@ -113,9 +118,12 @@ pnpm test                 # Rust 单测
 
 ```
 src/
-  components/    SideBar PlayerBar TrackList QueuePane CoverGrid DetailHeader Icon
-  views/         Discover Favorites Search Settings Playlist Album Artist Lyrics
-  composables/   usePlayer（队列/播放/歌词）useNav（手写路由栈）useToast
+  components/    外壳与通用件：SideBar PlayerBar TitleBar WindowControls TrackList
+                 QueuePane QueueBody CoverGrid DetailHeader Icon LoginView
+                 LyricsOverlay LyricsControls ScrollPane
+  views/         Discover Daily Favorites History Search Settings Playlist Album Artist
+  composables/   usePlayer（队列/播放/歌词）useNav（手写路由栈）useShortcuts
+                 useTheme useToast useScroll 等
 ```
 
 ## 歌词来源
@@ -130,7 +138,7 @@ src/
 ## 已知约束
 
 - `client_id=101444301` 是某音乐 App 官方客户端自身的 OAuth 身份，不属于本项目。它随时可能失效，且**把它随软件分发可能涉及服务条款违约与身份冒用**，故本项目不发布安装包。
-- 音乐会话约 7 天到期，标准 refresh 流程未打通，失效后需要重新扫码。
+- 音乐会话约 7 天到期。**不做 token 刷新**：过期就是过期，不静默续期、不拿旧会话硬撑；到期后按「重新扫码登录」处理。
 
 ## 许可
 
