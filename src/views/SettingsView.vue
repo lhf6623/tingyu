@@ -18,6 +18,9 @@ import { useWindowControls } from "../composables/useWindowControls";
 // 账号信息直接读会话 store：外壳不再按路由特判后往下传 props。
 const { accountLabel, expireTime, logout } = useAuth();
 
+// 构建时注入（vite.config.ts 从 package.json 读），版本号不在这里手写。
+const version = __APP_VERSION__;
+
 const player = usePlayer();
 const { state } = player;
 const toast = useToast();
@@ -256,7 +259,7 @@ onMounted(() => void refreshCache());
           <h3>关于</h3>
           <div class="row">
             <span class="label">版本</span>
-            <span class="value static">0.1.0</span>
+            <span class="value static">{{ version }}</span>
           </div>
           <p class="note">
             听屿 Tingyu · 非官方第三方桌面客户端，与任何音乐服务提供方无隶属或合作关系，仅供个人学习自用。
