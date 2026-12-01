@@ -16,6 +16,7 @@
 | 后端 | Rust | 协议、凭据、HTTP、音频解码全部在主进程侧 |
 | 播放 | `rodio` + `stream-download` | 边下边解，音频不落盘 |
 | 前端 | Vue 3 + TS + Vite | 无 UI 框架，手写 CSS |
+| 路由 | vue-router 4 | hash 模式，页面参数写在 URL 上（`/playlist/:kind/:id`） |
 | 凭据 | `keyring` crate | Windows 凭据管理器 / macOS Keychain |
 | HTTP | `reqwest` + rustls | 不依赖系统 OpenSSL |
 
@@ -35,8 +36,9 @@ src-tauri/src/
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（8 个命令）
   media.rs       系统媒体控制：macOS Now Playing（Windows 上是空实现）
 src/
+  router.ts      路由表（9 个页面，详情页参数从 URL 取）
   api.ts         invoke 封装与类型
-  App.vue        外壳：侧栏 + 视图切换 + 播放栏 + 歌词面板
+  App.vue        外壳：侧栏 + 路由出口 + 播放栏 + 歌词面板
   styles.css     设计变量（明暗两套）
 ```
 
