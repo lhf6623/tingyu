@@ -34,7 +34,7 @@ const cells = computed(() =>
     <span v-else class="cover" />
     <div class="meta">
       <h2 class="ellipsis">{{ title }}</h2>
-      <p v-if="subtitle" class="sub ellipsis">{{ subtitle }}</p>
+      <p v-if="subtitle" class="sub">{{ subtitle }}</p>
       <p v-if="meta" class="count">{{ meta }}</p>
     </div>
     <button v-if="playable" class="btn-primary" @click="emit('playAll')">
@@ -95,7 +95,10 @@ const cells = computed(() =>
 .sub {
   margin-top: 4px;
   font-size: 12px;
+  line-height: 1.6;
   color: var(--muted);
+  /* 简介 / 艺人行往往比一行长：让它自然折行，不再单行省略号截断。 */
+  overflow-wrap: anywhere;
 }
 
 .count {
