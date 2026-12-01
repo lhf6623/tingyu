@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, type AlbumCard, type ArtistMeta, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
-import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
-import { useScroll } from "../composables/useScroll";
 import { sharedFirstPage } from "../composables/useFirstPage";
 import { useToast } from "../composables/useToast";
 
-const props = defineProps<{ id: string; title: string }>();
+// 参数来自路由（/artist/:id）；每个 URL 一个实例，不需要再 watch props 重载。
+const props = defineProps<{ id: string }>();
 
-const nav = useNav();
+const router = useRouter();
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
-const scroll = useScroll();
 
 const FEATURED_COUNT = 20;
 type Tab = "featured" | "all" | "albums";
@@ -149,27 +148,6 @@ onActivated(() => {
   if (loadError.value) void load();
 });
 
-// 页面按类型复用：切到另一个歌手时清空全部状态重载并回顶。
-// inFlight 要手动复位——旧请求的 finally 因 seq 不匹配不会再清它。
-watch(
-  () => props.id,
-  () => {
-    tab.value = "featured";
-    artist.value = null;
-    featured.value = [];
-    allTracks.value = [];
-    albums.value = [];
-    seen.clear();
-    albumCursor.value = 0;
-    allLoading.value = false;
-    allError.value = false;
-    loadError.value = false;
-    inFlight = false;
-    scroll.toTop();
-    void load();
-  },
-);
-
 const source = computed(() => ({ type: "artist" as const, id: props.id }));
 
 function playAll() {
@@ -181,7 +159,7 @@ function play(track: Track, index: number) {
 }
 
 function openAlbum(album: AlbumCard) {
-  nav.go({ name: "album", id: album.id, title: album.title, coverUrl: album.coverUrl });
+  void router.push({ name: "album", params: { id: album.id } });
 }
 
 onBeforeUnmount(() => seen.clear());
@@ -191,7 +169,7 @@ onBeforeUnmount(() => seen.clear());
   <section class="page">
     <DetailHeader
       :cover-url="artist?.coverUrl"
-      :title="artist?.name ?? title"
+      :title="artist?.name ?? ''"
       :meta="meta"
       :playable="tab !== 'albums' && tracks.length > 0"
       @play-all="playAll"

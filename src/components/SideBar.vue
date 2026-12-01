@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
 import { useCache } from "../composables/useCache";
-import { useNav, type Route } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
 import { usePlaylists } from "../composables/usePlaylists";
 
@@ -15,8 +15,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ logout: []; relogin: [] }>();
 
-const nav = useNav();
-const route = nav.route;
+const router = useRouter();
+const route = useRoute();
 const cache = useCache();
 const player = usePlayer();
 // 歌单数据在模块级 store 里，侧栏卸载重建（进/出歌词页）不会重新请求。
@@ -30,17 +30,19 @@ const {
 const menuOpen = ref(false);
 const rootRef = ref<HTMLElement | null>(null);
 
-const items: { name: Route["name"]; label: string; icon: string }[] = [
+type RootTab = "discover" | "favorites" | "history";
+
+const items: { name: RootTab; label: string; icon: string }[] = [
   { name: "discover", label: "发现", icon: "spark" },
   { name: "favorites", label: "我的收藏", icon: "heart" },
   { name: "history", label: "播放记录", icon: "clock" },
 ];
 
 // 详情页不属于任何主栏目，侧栏不高亮，避免看起来像跳到了「我的收藏」。
-const active = computed(() => route.value.name);
+const active = computed(() => String(route.name ?? ""));
 
 const currentPlaylistId = computed(() =>
-  route.value.name === "playlist" ? route.value.id : "",
+  route.name === "playlist" ? String(route.params.id ?? "") : "",
 );
 
 const initial = computed(() => {
@@ -54,26 +56,15 @@ const expireText = computed(() => {
   return `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}`;
 });
 
-function select(name: Route["name"]) {
-  nav.goRoot({ name } as Route);
+function select(name: RootTab) {
+  // 点当前栏目不压历史：vue-router 对同一地址本来就忽略，这里提前挡一下省一次导航。
+  if (route.name !== name) void router.push({ name });
 }
 
-/** 上次点开的歌单与时间：一次点击若被重复派发（双击/冒泡），别创建两个 PlaylistView 实例。 */
-let lastOpenKey = "";
-let lastOpenAt = 0;
-
 function openPlaylist(playlist: Playlist) {
-  const key = `${playlist.kind}:${playlist.id}`;
-  const now = Date.now();
-  if (key === lastOpenKey && now - lastOpenAt < 300) return;
-  lastOpenKey = key;
-  lastOpenAt = now;
-  nav.go({
+  void router.push({
     name: "playlist",
-    id: playlist.id,
-    kind: playlist.kind,
-    title: playlist.title,
-    coverUrl: playlist.coverUrl,
+    params: { kind: playlist.kind, id: playlist.id },
   });
 }
 
@@ -97,7 +88,7 @@ function onCoverClick(playlist: Playlist) {
 
 function openSettings() {
   menuOpen.value = false;
-  nav.goRoot({ name: "settings" });
+  void router.push({ name: "settings" });
 }
 
 /** 只重拉歌单列表，不动收藏 / 最近播放；失败提示由 load 内部负责。 */

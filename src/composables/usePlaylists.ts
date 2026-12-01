@@ -8,7 +8,7 @@ import { useToast } from "./useToast";
  *
  * 侧栏不在 KeepAlive 里——进歌词页时会整个卸载（沉浸模式收起左栏），
  * 退出时重新挂载。数据放在组件内就等于每次进出都重拉一遍，
- * 所以挪到模块级单例，和 usePlayer / useNav 同一套 store 模式。
+ * 所以挪到模块级单例，和 usePlayer 同一套 store 模式。
  */
 const items = ref<Playlist[]>([]);
 const loading = ref(false);

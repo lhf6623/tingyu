@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { artistText, type ArtistHit, type Track } from "../api";
 import WindowControls from "./WindowControls.vue";
-import { useNav } from "../composables/useNav";
+import { useHistoryNav } from "../composables/useHistoryNav";
 import { useSearch } from "../composables/useSearch";
 
-const nav = useNav();
-const { canBack, back: goBack, canForward, forward: goForward } = nav;
+const router = useRouter();
+const { canBack, back: goBack, canForward, forward: goForward } = useHistoryNav();
 const search = useSearch();
 const { keyword, suggestions, artistSuggestions, suggesting, history } = search;
 
@@ -68,7 +69,7 @@ function goResults(query: string) {
   if (!text) return;
   closeDropdown();
   void search.runSearch(text, true);
-  nav.goRoot({ name: "search" });
+  void router.push({ name: "search" });
 }
 
 function submit() {
@@ -82,7 +83,7 @@ function submit() {
 function openSearchPage() {
   closeDropdown();
   search.reset();
-  nav.goRoot({ name: "search" });
+  void router.push({ name: "search" });
   inputRef.value?.focus();
 }
 
@@ -103,7 +104,7 @@ function openArtist(artist: ArtistHit) {
   closeDropdown();
   window.clearTimeout(debounce);
   search.remember(keyword.value);
-  nav.go({ name: "artist", id: artist.id, title: artist.name });
+  void router.push({ name: "artist", params: { id: artist.id } });
 }
 
 function onKeydown(event: KeyboardEvent) {

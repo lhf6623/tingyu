@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { api, errorText, formatDuration, type Artist, type Track } from "../api";
 import { useLibrary } from "../composables/useLibrary";
-import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
 
@@ -32,7 +32,7 @@ const props = withDefaults(
 const emit = defineEmits<{ play: [track: Track, index: number] }>();
 
 const toast = useToast();
-const nav = useNav();
+const router = useRouter();
 const player = usePlayer();
 const { state } = player;
 const library = useLibrary();
@@ -42,7 +42,7 @@ const menu = ref<{ x: number; y: number; track: Track } | null>(null);
 function openArtist(artist: Artist, event: MouseEvent) {
   event.stopPropagation();
   if (!props.linkArtists || !artist.id) return;
-  nav.go({ name: "artist", id: artist.id, title: artist.name });
+  void router.push({ name: "artist", params: { id: artist.id } });
 }
 
 /** 封面即播放键：当前曲目点一下暂停/继续，其它曲目用所在列表开始播放。 */

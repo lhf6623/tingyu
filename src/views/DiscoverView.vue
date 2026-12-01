@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import CoverGrid from "../components/CoverGrid.vue";
 import Icon from "../components/Icon.vue";
 import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "../api";
 import { useDiscover } from "../composables/useDiscover";
-import { useNav } from "../composables/useNav";
 import { usePlayer } from "../composables/usePlayer";
 import { useScroll } from "../composables/useScroll";
 import { useToast } from "../composables/useToast";
 
-const nav = useNav();
+const router = useRouter();
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
@@ -61,7 +61,7 @@ onActivated(() => void discover.ensure());
 
 /** 进今日推荐的完整列表页。 */
 function openDaily() {
-  if (daily.value.length) nav.go({ name: "daily" });
+  if (daily.value.length) void router.push({ name: "daily" });
 }
 
 /** 换一批：轮次 +1 绕过当天缓存，二级页看到的是同一批。内容换了就回顶。 */
@@ -144,18 +144,15 @@ function artistSubtitle(artist: DiscoverArtist): string {
 }
 
 function openPlaylist(playlist: Playlist) {
-  nav.go({
+  void router.push({
     name: "playlist",
-    id: playlist.id,
     // 搜索结果没有 contentType，后端已统一标成公开歌单；这里跟着用，别退回 unknown。
-    kind: playlist.kind || "collected",
-    title: playlist.title,
-    coverUrl: playlist.coverUrl,
+    params: { kind: playlist.kind || "collected", id: playlist.id },
   });
 }
 
 function openArtist(artist: DiscoverArtist) {
-  nav.go({ name: "artist", id: artist.id, title: artist.name });
+  void router.push({ name: "artist", params: { id: artist.id } });
 }
 </script>
 

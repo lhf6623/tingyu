@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { listen } from "@tauri-apps/api/event";
 import TitleBar from "./components/TitleBar.vue";
 import SideBar from "./components/SideBar.vue";
@@ -8,25 +9,16 @@ import QueuePane from "./components/QueuePane.vue";
 import LyricsOverlay from "./components/LyricsOverlay.vue";
 import LoginView from "./components/LoginView.vue";
 import ScrollPane from "./components/ScrollPane.vue";
-import DiscoverView from "./views/DiscoverView.vue";
-import DailyView from "./views/DailyView.vue";
-import FavoritesView from "./views/FavoritesView.vue";
-import HistoryView from "./views/HistoryView.vue";
-import SearchView from "./views/SearchView.vue";
-import SettingsView from "./views/SettingsView.vue";
-import PlaylistView from "./views/PlaylistView.vue";
-import AlbumView from "./views/AlbumView.vue";
-import ArtistView from "./views/ArtistView.vue";
 import { api, errorText, type AuthStatus } from "./api";
 import { useCache } from "./composables/useCache";
 import { useDiscover } from "./composables/useDiscover";
-import { useNav } from "./composables/useNav";
+import { resetHistoryFloor } from "./composables/useHistoryNav";
 import { usePlayer } from "./composables/usePlayer";
 import { useShortcuts, type ShortcutAction } from "./composables/useShortcuts";
 import { useToast } from "./composables/useToast";
 
-const nav = useNav();
-const route = nav.route;
+const router = useRouter();
+const route = useRoute();
 const player = usePlayer();
 const shortcuts = useShortcuts();
 const { state } = player;
@@ -41,43 +33,28 @@ const loggingIn = ref(false);
 const loginError = ref("");
 let unlistenTray: (() => void) | undefined;
 
-const VIEWS = {
-  discover: DiscoverView,
-  daily: DailyView,
-  favorites: FavoritesView,
-  history: HistoryView,
-  search: SearchView,
-  settings: SettingsView,
-  playlist: PlaylistView,
-  album: AlbumView,
-  artist: ArtistView,
-};
-
-const view = computed(() => VIEWS[route.value.name]);
 const queueVisible = computed(
   () => state.queueOpen && !!auth.value?.authenticated && !state.lyricsOpen,
 );
-// 滚动条按页面类型隔离：每种页面一个实例，同类内容（歌单 A→B）复用同一实例。
-// 详情页内容切换由各 view 自己 watch props.id 重载，避免显示上一个内容的数据。
-const viewKey = computed(() => route.value.name);
+// 一个 URL 一个页面实例：歌单 A 和 B、不同歌手各占一份 KeepAlive 缓存，
+// 滚动条与页面状态天然隔离，不再需要「复用实例 + watch props 重载」那套补丁。
+// cache.version 一变（登录/退出/设置页刷新）所有 key 全变，下次进入重新拉数据。
+const paneKey = computed(() => `${cache.version.value}:${route.fullPath}`);
 
-const keepKey = computed(() => `${cache.version.value}:${viewKey.value}`);
+// 设置页需要账号信息，其余页面只吃路由参数（props: true），这里只补这一个。
+const viewProps = computed(() =>
+  route.name === "settings"
+    ? {
+        accountLabel: auth.value?.accountLabel,
+        expireTime: auth.value?.musicExpireTime,
+      }
+    : {},
+);
 
-const viewProps = computed(() => {
-  const current = route.value;
-  switch (current.name) {
-    case "playlist":
-      return { id: current.id, kind: current.kind, title: current.title, coverUrl: current.coverUrl };
-    case "album":
-      return { id: current.id, title: current.title, coverUrl: current.coverUrl };
-    case "artist":
-      return { id: current.id, title: current.title };
-    case "settings":
-      return { accountLabel: auth.value?.accountLabel, expireTime: auth.value?.musicExpireTime };
-    default:
-      return {};
-  }
-});
+/** 登录状态切换后回到发现页：历史基线抬到当前位置，返回按钮不跨会话回退。 */
+function resetToDiscover() {
+  void router.replace({ name: "discover" }).then(() => resetHistoryFloor());
+}
 
 async function refreshAuth() {
   try {
@@ -100,7 +77,7 @@ async function doLogin() {
     discover.setAuthed(true);
     cache.invalidate();
     discover.reset();
-    nav.reset({ name: "discover" });
+    resetToDiscover();
   } catch (error) {
     loginError.value = errorText(error);
   } finally {
@@ -124,7 +101,7 @@ async function doLogout() {
   discover.setAuthed(false);
   cache.invalidate();
   discover.reset();
-  nav.reset({ name: "discover" });
+  resetToDiscover();
 }
 
 /** 重新登录：先清掉旧会话再走一遍扫码，避免残留的音乐 Token 继续被使用。 */
@@ -220,11 +197,13 @@ onBeforeUnmount(() => {
 
       <div class="stage-body">
         <main class="main">
-          <KeepAlive :max="20">
-            <ScrollPane :key="keepKey">
-              <component :is="view" v-bind="viewProps" />
-            </ScrollPane>
-          </KeepAlive>
+          <RouterView v-slot="{ Component }">
+            <KeepAlive :max="20">
+              <ScrollPane :key="paneKey">
+                <component :is="Component" v-bind="viewProps" />
+              </ScrollPane>
+            </KeepAlive>
+          </RouterView>
         </main>
 
       </div>

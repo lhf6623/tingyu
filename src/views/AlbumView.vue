@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, artistText, errorText, type AlbumMeta, type Track } from "../api";
 import { usePlayer } from "../composables/usePlayer";
-import { useScroll } from "../composables/useScroll";
 import { useToast } from "../composables/useToast";
 
-const props = defineProps<{ id: string; title: string; coverUrl?: string }>();
+// 参数来自路由（/album/:id）；每个 URL 一个实例，不需要再 watch props 重载。
+const props = defineProps<{ id: string }>();
 
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
-const scroll = useScroll();
 
 const album = ref<AlbumMeta | null>(null);
 const tracks = ref<Track[]>([]);
@@ -37,19 +36,7 @@ async function load() {
 
 onMounted(() => void load());
 
-// 页面按类型复用：切到另一张专辑时清旧数据、重载并回顶。
-watch(
-  () => props.id,
-  () => {
-    album.value = null;
-    tracks.value = [];
-    scroll.toTop();
-    void load();
-  },
-);
-
 // 带上来源，发现页等处的卡片才知道「正在播的是这个专辑」。
-// computed：页面复用时 props 会变，来源必须跟着变。
 const source = computed(() => ({ type: "album" as const, id: props.id }));
 
 function playAll() {
@@ -69,8 +56,8 @@ function artistLine(meta: AlbumMeta | null): string {
 <template>
   <section class="page">
     <DetailHeader
-      :cover-url="album?.coverUrl || coverUrl"
-      :title="album?.title || title"
+      :cover-url="album?.coverUrl"
+      :title="album?.title || ''"
       :subtitle="artistLine(album)"
       :meta="album?.count ? `${album.count} 首` : tracks.length ? `${tracks.length} 首` : ''"
       :playable="tracks.length > 0"

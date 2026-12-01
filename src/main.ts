@@ -1,5 +1,6 @@
 import { createApp } from "vue";
 import App from "./App.vue";
+import { router } from "./router";
 import { initTheme } from "./composables/useTheme";
 import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
@@ -25,4 +26,4 @@ window.addEventListener("selectstart", (event) => {
   event.preventDefault();
 });
 
-createApp(App).mount("#app");
+createApp(App).use(router).mount("#app");
