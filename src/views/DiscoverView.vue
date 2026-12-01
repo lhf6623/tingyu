@@ -6,14 +6,12 @@ import Icon from "../components/Icon.vue";
 import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "../api";
 import { useDiscover } from "../composables/useDiscover";
 import { usePlayer } from "../composables/usePlayer";
-import { useScroll } from "../composables/useScroll";
 import { useToast } from "../composables/useToast";
 
 const router = useRouter();
 const player = usePlayer();
 const { current } = player;
 const toast = useToast();
-const scroll = useScroll();
 // 今日推荐的数据放在模块级 store：本页只展示摘要，完整列表在二级页，两处必须是同一份。
 const discover = useDiscover();
 const { feed, feedId, loading } = discover;
@@ -64,9 +62,8 @@ function openDaily() {
   if (daily.value.length) void router.push({ name: "daily" });
 }
 
-/** 换一批：轮次 +1 绕过当天缓存，二级页看到的是同一批。内容换了就回顶。 */
+/** 换一批：轮次 +1 绕过当天缓存，二级页看到的是同一批。按钮在页首，点它时本来就在顶部。 */
 function reload() {
-  scroll.toTop();
   void discover.load(true);
 }
 
