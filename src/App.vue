@@ -8,7 +8,6 @@ import PlayerBar from "./components/PlayerBar.vue";
 import QueuePane from "./components/QueuePane.vue";
 import LyricsOverlay from "./components/LyricsOverlay.vue";
 import LoginView from "./components/LoginView.vue";
-import ScrollPane from "./components/ScrollPane.vue";
 import { api, errorText, type AuthStatus } from "./api";
 import { useCache } from "./composables/useCache";
 import { useDiscover } from "./composables/useDiscover";
@@ -37,7 +36,7 @@ const queueVisible = computed(
   () => state.queueOpen && !!auth.value?.authenticated && !state.lyricsOpen,
 );
 // 一个 URL 一个页面实例：歌单 A 和 B、不同歌手各占一份 KeepAlive 缓存，
-// 滚动条与页面状态天然隔离，不再需要「复用实例 + watch props 重载」那套补丁。
+// 页面自己就是滚动容器，滚动位置跟着实例走，不再需要「复用实例 + watch props 重载」那套补丁。
 // cache.version 一变（登录/退出/设置页刷新）所有 key 全变，下次进入重新拉数据。
 const paneKey = computed(() => `${cache.version.value}:${route.fullPath}`);
 
@@ -199,9 +198,7 @@ onBeforeUnmount(() => {
         <main class="main">
           <RouterView v-slot="{ Component }">
             <KeepAlive :max="20">
-              <ScrollPane :key="paneKey">
-                <component :is="Component" v-bind="viewProps" />
-              </ScrollPane>
+              <component :is="Component" :key="paneKey" v-bind="viewProps" />
             </KeepAlive>
           </RouterView>
         </main>
