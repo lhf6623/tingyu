@@ -66,8 +66,8 @@ pnpm test                 # Rust 单测
 | 产物 | 路径 | 体积 |
 |---|---|---|
 | 裸 exe | `src-tauri/target/release/tingyu.exe` | 6.5 MiB |
-| MSI | `src-tauri/target/release/bundle/msi/听屿_0.2.0_x64_zh-CN.msi` | 3.1 MiB |
-| NSIS | `src-tauri/target/release/bundle/nsis/听屿_0.2.0_x64-setup.exe` | 2.4 MiB |
+| MSI | `src-tauri/target/release/bundle/msi/听屿_0.2.1_x64_zh-CN.msi` | 3.1 MiB |
+| NSIS | `src-tauri/target/release/bundle/nsis/听屿_0.2.1_x64-setup.exe` | 2.4 MiB |
 
 体积是 2026-11-30 的 0.1.0 实测构建（重新打包后应基本不变）；文件名里的版本号取自 `src-tauri/tauri.conf.json` 的 `version`，和 `package.json`、`Cargo.toml` 一起改。裸 exe 跟 crate 名走，所以叫 `tingyu.exe`；安装包用产品名「听屿」。
 
