@@ -29,8 +29,17 @@ type AppWindow = ReturnType<typeof getCurrentWindow>;
 let guardInstalled = false;
 let blurred = false;
 
+/** 这套逻辑只为 macOS 的 acceptFirstMouse 竞态服务。 */
+function isMacOS(): boolean {
+  return /Macintosh|Mac OS X/.test(navigator.userAgent);
+}
+
 export function installDragFocusGuard() {
   if (guardInstalled) return;
+  // Windows / Linux 的激活顺序没有这个跳位问题；反过来，这两个平台上一旦
+  // blur 之后没等到 focus（切 DevTools、原生菜单、托盘藏窗再显示），
+  // 这里的捕获阶段拦截会把 Tauri 的拖拽一直吞掉，标题栏就再也拖不动。
+  if (!isMacOS()) return;
   // 纯浏览器预览没有 Tauri IPC，也没有拖拽脚本，没必要装。
   if (!currentWindow()) return;
   guardInstalled = true;
