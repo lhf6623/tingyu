@@ -145,7 +145,8 @@ fn main() {
         .setup(|app| {
             // 窗口此时已被 window-state 插件恢复过，这里只兜「首次启动 / 恢复出异常小尺寸」。
             ensure_window_size(app.handle());
-            let snapshot = state::load_state(&app.handle().clone());            let restored = store::load_session();
+            let snapshot = state::load_state(&app.handle().clone());
+            let restored = store::load_session();
             if restored.is_some() {
                 eprintln!("[session] 已从系统密钥环恢复音乐会话");
             }

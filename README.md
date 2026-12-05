@@ -124,12 +124,18 @@ pnpm test                 # Rust 单测
 
 ```
 src/
-  components/    外壳与通用件：SideBar PlayerBar TitleBar WindowControls TrackList
-                 QueuePane QueueBody CoverGrid DetailHeader Icon LoginView
-                 LyricsOverlay LyricsControls ScrollPane
-  views/         Discover Daily Favorites History Search Settings Playlist Album Artist
-  composables/   usePlayer（队列/播放/歌词）useNav（手写路由栈）useShortcuts
-                 useTheme useToast useScroll 等
+  components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay
+                 通用件：TrackList CoverGrid DetailHeader Icon ToastHost
+                 无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
+                 启动：BootScreen
+  views/         Login 与 9 个业务页：Discover Daily Favorites History Search
+                 Settings Playlist Album Artist
+  composables/   模块级状态：usePlayer（队列/播放/歌词）useAuth（会话）useCache（页面失效）
+                 usePlaylists useDiscover useSearch useLibrary useTheme useToast
+                 页面工具：useHistoryNav（返回/前进按钮）useInfiniteScroll（哨兵续页）
+                 useFirstPage / usePlaylistFirstPage（首屏请求去重）
+                 系统接线：useShortcuts（键位表）usePlaybackShortcuts（快捷键与托盘）
+                 useWindowControls（窗口控制 + macOS 拖拽守卫）
 ```
 
 ## 歌词来源
