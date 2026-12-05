@@ -3,6 +3,7 @@
 mod api;
 mod auth;
 mod commands;
+mod cover;
 mod login;
 mod lyrics;
 mod media;
@@ -205,6 +206,7 @@ fn main() {
             commands::artist,
             commands::discover,
             commands::lyrics,
+            commands::cover_color,
             commands::load_state,
             commands::save_state,
             commands::lyrics_cache_size,

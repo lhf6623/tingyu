@@ -1,4 +1,4 @@
-import { computed, reactive } from "vue";
+import { computed, reactive, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -518,6 +518,26 @@ function toggleLyrics() {
 function closeLyrics() {
   state.lyricsOpen = false;
 }
+
+/**
+ * 歌词按需加载。
+ *
+ * loadLyrics 原本只跟着 loadAndPlay 走：恢复上次队列后没按过播放时，
+ * current 有歌、state.lyrics 却是空的，展开歌词层会被误判成「没有可用歌词」。
+ * 这里在展开时补一次；已加载、正在加载或确实没歌词（缓存为 null）都不重复请求。
+ */
+function ensureLyrics() {
+  const track = current.value;
+  if (!track || state.lyrics || state.lyricsLoading) return;
+  void loadLyrics(track);
+}
+
+watch(
+  () => state.lyricsOpen,
+  (open) => {
+    if (open) ensureLyrics();
+  },
+);
 
 /**
  * 累计真实收听的秒数：只认两次 tick 之间正向且合理的增量。

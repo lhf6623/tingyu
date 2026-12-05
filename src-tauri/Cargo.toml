@@ -13,6 +13,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png", "devtools"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 封面主色调：Rust 侧下载原图后解码。封面 CDN 有跨域限制，前端 canvas 读不到像素。
+# tauri 的 image-png 只带了 png，这里补 jpeg / webp（华为与 tingmall 的实际封面格式）。
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # stream：边下边解音频需要拿响应体分块，不能只 await 整段 bytes。
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "stream"] }
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }

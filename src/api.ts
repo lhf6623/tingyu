@@ -135,6 +135,12 @@ export type LyricsDoc = {
   source?: "online" | "local";
 };
 
+/**
+ * 封面主色调。取色在 Rust 侧完成：tingmall 的封面不带 CORS 头，
+ * 前端 canvas 读不到像素，只能在原生侧下载解码。
+ */
+export type CoverColor = { hex: string; rgb: [number, number, number] };
+
 export type AppError = { kind: string; message: string; retryable: boolean; code?: string };
 
 /** 播放来源：卡片据此判断「这个列表是不是正在播的那个」。 */
@@ -210,6 +216,8 @@ export const api = {
     invoke<void>("player_queue_meta", { seq, queueIndex, queueCount }),
   lyrics: (trackId: string, title: string, artist: string) =>
     invoke<LyricsDoc>("lyrics", { trackId, title, artist }),
+  /** 封面主色调；拿不到返回 null（不抛错，纯装饰用途）。 */
+  coverColor: (url: string) => invoke<CoverColor | null>("cover_color", { url }),
 
   favoriteExist: (trackId: string) => invoke<boolean>("favorite_exist", { trackId }),
   setFavorite: (trackId: string, favorite: boolean) =>

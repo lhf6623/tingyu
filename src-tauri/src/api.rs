@@ -397,6 +397,31 @@ impl Client {
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
+
+    /// 下载封面原图。调用前地址必须已经过 CDN 白名单校验。
+    /// 前端 canvas 受 CORS 限制读不到 tingmall 的像素，主色调只能在这里拿原始字节。
+    pub async fn fetch_image(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>> {
+        // 和歌词一样用不跟随重定向的 client：首跳已在 CDN 白名单里，
+        // 但重定向可能把请求带去别处，不能让一条封面地址绕开白名单。
+        let resp = self
+            .resource
+            .get(url)
+            .header("accept", "image/*")
+            .send()
+            .await
+            .map_err(|_| AppError::network())?;
+        if !resp.status().is_success() {
+            return Err(AppError::new("provider", "封面下载失败", true));
+        }
+        if resp.content_length().is_some_and(|len| len as usize > max_bytes) {
+            return Err(AppError::invalid("封面文件过大"));
+        }
+        let bytes = resp.bytes().await.map_err(|_| AppError::network())?;
+        if bytes.len() > max_bytes {
+            return Err(AppError::invalid("封面文件过大"));
+        }
+        Ok(bytes.to_vec())
+    }
 }
 
 #[cfg(test)]

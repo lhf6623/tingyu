@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Icon from "./Icon.vue";
 import LyricsControls from "./LyricsControls.vue";
 import WindowControls from "./WindowControls.vue";
 import { artistText } from "../api";
+import { useCoverTint } from "../composables/useCoverTint";
 import { usePlayer } from "../composables/usePlayer";
 
 /**
@@ -11,11 +12,48 @@ import { usePlayer } from "../composables/usePlayer";
  *
  * 不做成独立路由：走路由就得卸载下层的侧栏和列表，返回时全部重建，
  * 而歌词本身是「在播放时临时看一眼」的操作，关掉应当原样回到原位置。
- * 这一层盖住整个窗口（含标题栏与播放栏），窗口按钮与播放控制由它自己提供。
+ * 这一层盖住整个窗口（含标题栏与播放栏），窗口控制与播放控制由它自己提供。
+ *
+ * 视觉上把封面主色铺成「一整间颜色房间」：没有色板、没有分栏线，
+ * 封面、标题、歌词、播放控制全部浮在同一块颜色里，白字统一层级。
+ * 光只从两处来：封面后方的一团柔光，以及当前句位置的阅读灯。
  */
 const player = usePlayer();
 const { state, current } = player;
-// 覆盖层盖住标题栏后，窗口按钮由 WindowControls 提供，否则关不掉也拖不动。
+
+/**
+ * 失焦后延迟收起上下控制带，把整页让给封面和歌词。
+ * 给 2 秒缓冲：切到别的窗口看一眼、马上切回来，不会立刻闪一下；
+ * 重新聚焦立即滑回，不延迟。
+ */
+const HIDE_CHROME_DELAY_MS = 2000;
+
+const chromeHidden = ref(false);
+let hideChromeTimer: number | undefined;
+
+function clearHideChromeTimer() {
+  if (hideChromeTimer === undefined) return;
+  window.clearTimeout(hideChromeTimer);
+  hideChromeTimer = undefined;
+}
+
+function onWindowBlur() {
+  clearHideChromeTimer();
+  hideChromeTimer = window.setTimeout(() => {
+    hideChromeTimer = undefined;
+    chromeHidden.value = true;
+  }, HIDE_CHROME_DELAY_MS);
+}
+
+function onWindowFocus() {
+  clearHideChromeTimer();
+  chromeHidden.value = false;
+}
+
+onMounted(() => {
+  window.addEventListener("blur", onWindowBlur);
+  window.addEventListener("focus", onWindowFocus);
+});
 
 const scroller = ref<HTMLDivElement | null>(null);
 const lineEls = ref<HTMLElement[]>([]);
@@ -94,7 +132,12 @@ watch(
   { flush: "post" },
 );
 
-onBeforeUnmount(() => resizeObserver?.disconnect());
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  clearHideChromeTimer();
+  window.removeEventListener("blur", onWindowBlur);
+  window.removeEventListener("focus", onWindowFocus);
+});
 
 watch(
   () => current.value?.id,
@@ -102,11 +145,6 @@ watch(
     lineEls.value = [];
     scroller.value?.scrollTo({ top: 0 });
   },
-);
-
-/** 只用封面在左上角散一层光晕，不做整屏模糊——那样会把文字压成灰雾。 */
-const glowStyle = computed(() =>
-  current.value?.coverUrl ? { backgroundImage: `url("${current.value.coverUrl}")` } : {},
 );
 
 function setLineRef(el: Element | null, index: number) {
@@ -117,136 +155,246 @@ function jump(timeMs: number | null) {
   if (timeMs === null || !state.duration) return;
   player.seek(timeMs / 1000 / state.duration);
 }
+
+/**
+ * 只有歌词层打开时才取主色；取到之前房间是中性深底，取到后整块背景淡入。
+ * 灰阶封面不会硬染色，得到一块深灰房间；文字始终是白色。
+ */
+const { stage } = useCoverTint(
+  computed(() => current.value?.coverUrl),
+  computed(() => state.lyricsOpen),
+);
+
+const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {}));
 </script>
 
 <template>
-  <div v-if="state.lyricsOpen" class="overlay">
-    <div class="glow" :style="glowStyle" />
+  <Transition name="lyrics-sheet">
+    <div
+      v-if="state.lyricsOpen"
+      class="overlay"
+      :class="{ unfocused: chromeHidden }"
+      :style="roomStyle"
+    >
+      <!-- 一整间房间的光：封面后方一团柔光，右侧纸面再补一点，四周压暗 -->
+      <div class="room-light" aria-hidden="true" />
+      <div class="room-shade" aria-hidden="true" />
 
-    <header class="top" data-tauri-drag-region>
-      <button class="back" @click="player.closeLyrics()">
-        <Icon name="back" :size="16" />
-        收起
-      </button>
-      <div class="spacer" data-tauri-drag-region />
-      <WindowControls />
-    </header>
+      <header class="top" data-tauri-drag-region>
+        <button
+          class="collapse"
+          title="收起歌词"
+          aria-label="收起歌词"
+          @click="player.closeLyrics()"
+        >
+          <Icon name="down" :size="16" />
+          收起
+        </button>
+        <div class="spacer" data-tauri-drag-region />
+        <WindowControls />
+      </header>
 
-    <div v-if="!current" class="empty">还没有播放中的歌曲</div>
+      <!-- 封面不再放在色板里，直接浮在房间中 -->
+      <aside class="cover-col">
+        <div class="cover-wrap">
+          <img v-if="current?.coverUrl" class="cover" :src="current.coverUrl" alt="" />
+          <span v-else class="cover" />
+        </div>
 
-    <div v-else class="stage">
-      <aside class="meta-col">
-        <img v-if="current.coverUrl" class="cover" :src="current.coverUrl" alt="" />
-        <span v-else class="cover" />
-        <div class="meta-text">
+        <div v-if="current" class="meta-text">
           <h1 class="title">{{ current.title }}</h1>
           <p class="artists">{{ artistText(current) || "未知艺人" }}</p>
           <p v-if="current.album" class="album">{{ current.album.title }}</p>
         </div>
       </aside>
 
-      <div class="lyric-col">
-        <div v-if="state.lyricsLoading" class="hint">正在获取歌词…</div>
-        <div v-else-if="!state.lyrics" class="hint">这首歌没有可用歌词</div>
-        <div
-          v-else
-          ref="scroller"
-          class="lines noscroll"
-          :style="{ paddingTop: pad + 'px', paddingBottom: pad + 'px' }"
-        >
-          <p
-            v-for="(line, index) in visibleLines"
-            :key="index"
-            :ref="(el) => setLineRef(el as Element | null, index)"
-            class="line"
-            :class="{
-              active: index === activeIndex,
-              tappable: line.timeMs !== null,
-              meta: line.timeMs === null,
-            }"
-            @click="jump(line.timeMs)"
-          >
-            <span class="text">{{ line.text }}</span>
-            <span v-if="line.translation" class="translation">{{ line.translation }}</span>
-          </p>
+      <!-- 歌词直接写在房间的墙上，没有第二块底色 -->
+      <section class="lyric-side">
+        <div class="lyrics-stage">
+          <div class="spotlight" aria-hidden="true" />
+
+          <div v-if="!current" class="empty">还没有播放中的歌曲</div>
+          <template v-else>
+            <div v-if="state.lyricsLoading" class="hint">正在获取歌词…</div>
+            <div v-else-if="!state.lyrics" class="hint">这首歌没有可用歌词</div>
+            <div
+              v-else
+              ref="scroller"
+              class="lines noscroll"
+              :style="{ paddingTop: pad + 'px', paddingBottom: pad + 'px' }"
+            >
+              <p
+                v-for="(line, index) in visibleLines"
+                :key="index"
+                :ref="(el) => setLineRef(el as Element | null, index)"
+                class="line"
+                :class="{
+                  active: index === activeIndex,
+                  tappable: line.timeMs !== null,
+                  meta: line.timeMs === null,
+                }"
+                @click="jump(line.timeMs)"
+              >
+                <span class="text">{{ line.text }}</span>
+                <span v-if="line.translation" class="translation">{{ line.translation }}</span>
+              </p>
+            </div>
+          </template>
         </div>
+      </section>
+
+      <div v-if="current" class="transport-wrap">
+        <LyricsControls />
       </div>
     </div>
-
-    <div class="transport-wrap">
-      <LyricsControls v-if="current" />
-    </div>
-  </div>
+  </Transition>
 </template>
 
 <style scoped>
 .overlay {
+  /* 歌词页不跟主界面明暗切换：它是一间独立的颜色房间，白字是唯一前景。
+   * 这些变量会继续传给 WindowControls / LyricsControls，打开后整层统一。 */
+  --stage: #25242a;
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.7);
+  --faint: rgba(255, 255, 255, 0.44);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --surface: rgba(255, 255, 255, 0.1);
+  --accent: #ffffff;
+  --lyrics-accent: #ffffff;
+  --lyrics-accent-ink: var(--stage);
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: flex;
-  flex-direction: column;
-  /* fixed 元素不受 #app 的 overflow 裁剪，得自己画圆角，否则四角盖住窗口圆角 */
+  display: grid;
+  grid-template-columns: clamp(220px, 28vw, 300px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: clamp(32px, 5vw, 72px);
+  padding: calc(var(--titlebar-h) + 18px) clamp(28px, 4.5vw, 64px) 0;
   border-radius: var(--win-radius);
-  background: var(--bg);
+  background-color: var(--stage);
   overflow: hidden;
-  animation: overlay-in 0.18s ease;
+  will-change: transform;
+  transition: background-color 0.6s ease;
 }
 
-@keyframes overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* 封面只在左上角散一层虚光，越靠右下越淡，保证歌词区域的底色是干净的。 */
-.glow {
+/* 房间的灯：封面后方一团白光，歌词一侧一层更淡的光；四周压暗成房间的边。 */
+.room-light,
+.room-shade {
   position: absolute;
-  top: -25%;
-  left: -8%;
-  width: 78%;
-  height: 82%;
-  background-position: center;
-  background-size: cover;
-  filter: blur(96px) saturate(1.15);
-  opacity: 0.34;
-  transform: scale(1.1);
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  mask-image: radial-gradient(72% 68% at 28% 26%, #000 0%, rgba(0, 0, 0, 0.45) 45%, transparent 76%);
-  -webkit-mask-image: radial-gradient(
-    72% 68% at 28% 26%,
-    #000 0%,
-    rgba(0, 0, 0, 0.45) 45%,
-    transparent 76%
-  );
 }
 
+.room-light {
+  background:
+    radial-gradient(62% 60% at 24% 40%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(48% 46% at 71% 52%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 72%);
+}
+
+.room-shade {
+  background:
+    radial-gradient(135% 125% at 50% 36%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, 0.34) 100%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.32) 100%);
+  transition: opacity 0.4s ease;
+}
+
+/* 控制带退场后，内容连同光一起轻轻落到视觉中心：
+ * 原来歌词区被底部控制带压缩，重心偏高；落 26px 后上下留白才均匀。 */
+.cover-col,
+.lyric-side,
+.room-light {
+  transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.overlay.unfocused .cover-col,
+.overlay.unfocused .lyric-side,
+.overlay.unfocused .room-light {
+  transform: translateY(26px);
+}
+
+/* 底部压暗本来是为控制带做对比，控制带走了就不用那么重。 */
+.overlay.unfocused .room-shade {
+  opacity: 0.72;
+}
+
+/* 入口在底部播放栏，所以整页从视口下沿升上来，收起时原路落回去。
+ * 进场用「先快后缓」，手势感更自然；离场稍快并先慢后快，读作往下滑走。 */
+.lyrics-sheet-enter-active {
+  transition:
+    transform 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 0.6s ease;
+}
+
+.lyrics-sheet-leave-active {
+  transition:
+    transform 0.24s cubic-bezier(0.4, 0, 1, 1),
+    background-color 0.6s ease;
+  pointer-events: none;
+}
+
+.lyrics-sheet-enter-from,
+.lyrics-sheet-leave-to {
+  transform: translateY(100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyrics-sheet-enter-active,
+  .lyrics-sheet-leave-active,
+  .top,
+  .transport-wrap,
+  .cover-col,
+  .lyric-side,
+  .room-light,
+  .room-shade {
+    transition-duration: 1ms;
+  }
+}
+
+/* ---- 顶部：同一片颜色上的白色按钮 ---- */
 .top {
-  position: relative;
-  z-index: 2;
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   height: var(--titlebar-h);
-  padding-left: 12px;
-  flex: none;
+  padding: 0 clamp(12px, 2vw, 24px);
+  transition:
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease;
+  will-change: transform, opacity;
 }
 
-.back {
+/* 失焦一段时间后：顶部整条往上滑出窗口。 */
+.overlay.unfocused .top {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.collapse {
   display: flex;
   align-items: center;
   gap: 4px;
+  height: 26px;
   font-size: 12px;
-  color: var(--muted);
-  padding: 4px 9px 4px 4px;
+  color: var(--text);
+  padding: 0 9px 0 6px;
   border-radius: var(--r-sm);
+  transition:
+    color 0.13s ease,
+    background 0.13s ease;
 }
 
-.back:hover {
-  color: var(--text);
+.collapse:hover {
   background: var(--surface);
+}
+
+.collapse:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
 }
 
 .spacer {
@@ -254,75 +402,103 @@ function jump(timeMs: number | null) {
   align-self: stretch;
 }
 
-.stage {
+/* ---- 左：浮在房间里的封面与曲目信息 ---- */
+.cover-col {
   position: relative;
   z-index: 1;
-  flex: 1;
+  grid-column: 1;
+  grid-row: 1;
   min-height: 0;
   display: flex;
-  align-items: stretch;
-  gap: 52px;
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 0 32px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 24px;
 }
 
-/* 左栏：大封面 + 曲目信息，垂直居中。 */
-.meta-col {
-  width: 248px;
+.cover-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
   flex: none;
-  align-self: center;
-  padding-bottom: 10px;
 }
 
 .cover {
   display: block;
-  width: 248px;
-  height: 248px;
-  flex: none;
-  border-radius: var(--r-lg);
-  background: var(--surface);
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  margin-bottom: 18px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.24);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 34px 70px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 80px rgba(255, 255, 255, 0.08);
 }
 
 .meta-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  color: var(--text);
+  padding: 0 2px;
 }
 
 .title {
-  font-size: 17px;
+  font-size: clamp(22px, 2.3vw, 30px);
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
   word-break: break-word;
+  text-wrap: balance;
 }
 
 .artists {
+  margin-top: 8px;
   font-size: 13px;
   color: var(--muted);
 }
 
 .album {
+  margin-top: 4px;
   font-size: 12px;
   color: var(--faint);
+  word-break: break-word;
 }
 
-.lyric-col {
-  flex: 1;
+/* ---- 右：直接写在房间里的歌词与阅读灯 ---- */
+.lyric-side {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.lines {
-  /* offsetTop 要相对这一层算，否则滚到当前句会整体偏移。 */
+.lyrics-stage {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 当前句的阅读灯：固定在歌词区中线，歌词在它上面滚过。 */
+.spotlight {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(680px, 100%);
+  height: min(260px, 46%);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.lines {
+  position: relative;
+  z-index: 1;
   flex: 1;
   width: 100%;
   max-width: 640px;
@@ -330,17 +506,17 @@ function jump(timeMs: number | null) {
   overflow-y: auto;
   scrollbar-width: none;
   /* 上下边缘淡出，滚动时不会看见文字被切断。 */
-  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
 }
 
 .line {
-  padding: 10px 0;
-  font-size: 18px;
-  line-height: 1.6;
+  padding: 12px 0;
+  font-size: 20px;
+  line-height: 1.75;
   color: var(--muted);
   text-align: center;
-  transition: color 0.18s ease;
+  transition: color 0.25s ease;
 }
 
 .line.tappable {
@@ -358,7 +534,7 @@ function jump(timeMs: number | null) {
 
 /* 词曲编曲这类署名没有时间戳，压小一档，不和歌词抢注意力。 */
 .line.meta {
-  padding: 3px 0;
+  padding: 4px 0;
   font-size: 13px;
   color: var(--faint);
 }
@@ -374,30 +550,47 @@ function jump(timeMs: number | null) {
 
 .translation {
   display: block;
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: 13px;
   font-weight: 400;
   color: var(--faint);
 }
 
 .line.active .translation {
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.62);
 }
 
+/* ---- 底部：跨整页的白色控制带，成为房间的地面 ---- */
 .transport-wrap {
   position: relative;
   z-index: 1;
-  flex: none;
+  grid-column: 1 / -1;
+  grid-row: 2;
   width: 100%;
-  max-width: 1000px;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 0 32px 26px;
+  padding: 10px 0 26px;
+  transition:
+    transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+/* 失焦一段时间后：底部控制带整条往下滑出窗口。 */
+.overlay.unfocused .transport-wrap {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hint {
-  padding-top: 12vh;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 13px;
   color: var(--faint);
+  text-align: center;
 }
 
 .empty {

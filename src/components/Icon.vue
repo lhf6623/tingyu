@@ -35,6 +35,8 @@ const PATHS: Record<string, string> = {
   note: '<circle cx="7.2" cy="17.6" r="2.7"/><path d="M9.9 17.6V6.8L18.8 5v10"/><circle cx="16.1" cy="15" r="2.7"/>',
   back: '<path d="M14.4 5.8L8.2 12l6.2 6.2"/>',
   forward: '<path d="M9.6 5.8L15.8 12l-6.2 6.2"/>',
+  /* 收起整页浮层用：和 back 同一套笔画，方向朝下，读作「向下收起」。 */
+  down: '<path d="M5.8 9.4L12 15.6l6.2-6.2"/>',
   /* 循环改成单环缺口 + 一个箭头：原来的双环双箭头在 16px 下会糊成一团。 */
   repeat: '<path d="M19.8 12a7.8 7.8 0 1 1-2.4-5.6"/><path d="M19.9 4.4v4.3h-4.3"/>',
   "repeat-one":

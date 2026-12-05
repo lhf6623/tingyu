@@ -146,7 +146,8 @@ function onVolume(event: Event) {
 }
 
 .fill {
-  background: var(--accent);
+  background: var(--lyrics-accent, var(--accent));
+  transition: background-color 0.4s ease;
 }
 
 .knob {
@@ -155,9 +156,11 @@ function onVolume(event: Event) {
   height: 9px;
   margin-left: -4.5px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--lyrics-accent, var(--accent));
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition:
+    opacity 0.12s ease,
+    background-color 0.4s ease;
 }
 
 .seek:hover .knob,
@@ -196,13 +199,25 @@ function onVolume(event: Event) {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  color: var(--bg);
-  background: var(--accent);
+  color: var(--lyrics-accent-ink, var(--bg));
+  background: var(--lyrics-accent, var(--accent));
   padding-left: 2px;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--lyrics-accent, var(--accent)) 30%, transparent);
+  transition:
+    background-color 0.4s ease,
+    color 0.4s ease,
+    box-shadow 0.4s ease;
 }
 
 .play:disabled {
   opacity: 0.4;
+}
+
+.play:focus-visible,
+.step:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid var(--lyrics-accent, var(--accent));
+  outline-offset: 2px;
 }
 
 .ghost {

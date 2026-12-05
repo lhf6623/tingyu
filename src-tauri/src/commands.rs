@@ -6,6 +6,7 @@ use tauri::{AppHandle, State};
 
 use crate::api::{AppError, Client};
 use crate::auth::Session;
+use crate::cover;
 use crate::lyrics::{self, LyricsDoc};
 use crate::parse::{self, AlbumMeta, ArtistMeta, Playlist, Track};
 use crate::state::{self, PersistedState};
@@ -656,6 +657,16 @@ pub async fn lyrics(
         state::write_lyrics(&app, &track_id, &doc);
     }
     Ok(doc)
+}
+
+/// 当前歌曲封面主色调。前端 canvas 读不到部分 CDN 的像素，取色放在 Rust。
+/// 失败返回 null，由前端决定用什么底色兜底，不弹错。
+#[tauri::command]
+pub async fn cover_color(
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<Option<cover::CoverColor>, AppError> {
+    Ok(cover::dominant_color(&state.client, &url).await)
 }
 
 /// 歌词解析主流程，命令与 debug 自检共用。
