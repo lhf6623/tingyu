@@ -31,6 +31,12 @@ const props = withDefaults(
 
 const emit = defineEmits<{ play: [track: Track, index: number] }>();
 
+/**
+ * 行号只在开发时显示：用来核对列表实际条数（比如播放记录）。打包时
+ * import.meta.env.DEV 为 false，这一列不会渲染。
+ */
+const showIndex = import.meta.env.DEV;
+
 const toast = useToast();
 const router = useRouter();
 const player = usePlayer();
@@ -152,6 +158,7 @@ onBeforeUnmount(() => {
       @dblclick="coverAction(track, index)"
       @contextmenu="openMenu(track, $event)"
     >
+      <span v-if="showIndex" class="idx">{{ index + 1 }}</span>
       <button
         class="cover-btn"
         :class="{
@@ -226,6 +233,17 @@ onBeforeUnmount(() => {
 
 .dense .row {
   padding: 7px 12px 7px 8px;
+}
+
+/* 开发用的行号列：定宽 + 等宽数字，条数一眼能对齐 */
+.idx {
+  width: 26px;
+  flex: none;
+  text-align: right;
+  font-size: 11px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
 }
 
 .row:hover {
