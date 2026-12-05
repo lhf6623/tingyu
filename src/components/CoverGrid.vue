@@ -2,7 +2,7 @@
 import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     items: Playlist[];
     emptyText?: string;
@@ -19,12 +19,6 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playlist] }>();
-
-/** 三态：未播（N 首）、正在播放、已暂停。 */
-function subtitle(item: Playlist): string {
-  if (props.activeId === item.id) return props.playing ? "正在播放" : "已暂停";
-  return item.count ? `${item.count} 首` : "歌单";
-}
 </script>
 
 <template>
@@ -50,7 +44,6 @@ function subtitle(item: Playlist): string {
         </span>
       </span>
       <span class="title ellipsis">{{ item.title }}</span>
-      <span class="sub" :class="{ live: activeId === item.id }">{{ subtitle(item) }}</span>
     </button>
   </div>
 </template>
@@ -129,15 +122,6 @@ function subtitle(item: Playlist): string {
 
 .title {
   font-size: 12px;
-}
-
-.sub {
-  font-size: 11px;
-  color: var(--faint);
-}
-
-.sub.live {
-  color: var(--accent);
 }
 
 .empty {
