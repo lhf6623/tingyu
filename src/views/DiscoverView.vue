@@ -54,9 +54,21 @@ const subText = computed(() => {
     : "按你收藏的歌手挑出还没收藏的歌，每天换一次顺序。";
 });
 
-onMounted(() => void discover.ensure());
+/**
+ * 首次进入时请求还没发出，loading 仍是 false，不能先用「暂时不可用」闪一帧。
+ * 从挂载到 ensure 落定的这段时间都按启动中处理；重试时由 loading 接管。
+ */
+const booting = ref(true);
+
+function ensureFeed() {
+  void discover.ensure().finally(() => {
+    booting.value = false;
+  });
+}
+
+onMounted(ensureFeed);
 // KeepAlive 缓存本页，返回时不重复请求；共享 store 里已有数据就直接用。
-onActivated(() => void discover.ensure());
+onActivated(ensureFeed);
 
 /** 进今日推荐的完整列表页。 */
 function openDaily() {
@@ -157,12 +169,49 @@ function openArtist(artist: DiscoverArtist) {
 <template>
   <ScrollArea class="sa-page">
     <section class="page">
-      <div v-if="!feed" class="state">
-        <p v-if="loading">正在为你生成今日推荐…</p>
-        <template v-else>
-          <p>今日推荐暂时不可用。</p>
-          <button class="btn-ghost" @click="discover.load()">重试</button>
-        </template>
+      <div
+        v-if="!feed && (loading || booting)"
+        class="skeleton"
+        role="status"
+        aria-label="正在为你生成今日推荐"
+      >
+        <div class="sk-hero" aria-hidden="true">
+          <div class="sk-lead">
+            <span class="sk sk-art" />
+            <span class="sk-copy">
+              <span class="sk sk-eyebrow" />
+              <span class="sk sk-heading" />
+              <span class="sk sk-sub" />
+            </span>
+          </div>
+          <div class="sk-actions">
+            <span class="sk sk-btn wide" />
+            <span class="sk sk-btn" />
+            <span class="sk sk-btn narrow" />
+          </div>
+        </div>
+
+        <div class="sk sk-section" aria-hidden="true" />
+        <div class="sk-posts" aria-hidden="true">
+          <div v-for="n in 12" :key="n" class="sk-post">
+            <span class="sk sk-cover" />
+            <span class="sk sk-name" />
+          </div>
+        </div>
+
+        <div class="sk sk-section" aria-hidden="true" />
+        <div class="sk-artists" aria-hidden="true">
+          <div v-for="n in 6" :key="n" class="sk-artist">
+            <span class="sk sk-face" />
+            <span class="sk sk-name" />
+            <span class="sk sk-meta" />
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="!feed" class="state">
+        <p>今日推荐暂时不可用。</p>
+        <button class="btn-ghost" @click="discover.load()">重试</button>
       </div>
 
       <template v-else>
@@ -300,6 +349,182 @@ function openArtist(artist: DiscoverArtist) {
   padding: 40px 0;
   font-size: 12px;
   color: var(--faint);
+}
+
+/* ---- 骨架屏 ----
+ * 只在首屏（feed 还没到）出现，形状照着 hero / 歌单网格 / 歌手网格排，
+ * 数据到位后原地换成真内容，高度接近，不会明显跳一下。 */
+.skeleton {
+  --sk-base: color-mix(in srgb, var(--muted) 11%, transparent);
+  --sk-glow: color-mix(in srgb, var(--muted) 20%, transparent);
+  padding-bottom: 8px;
+}
+
+.sk {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    var(--sk-base) 25%,
+    var(--sk-glow) 50%,
+    var(--sk-base) 75%
+  );
+  background-size: 220% 100%;
+  border-radius: var(--r-sm);
+  animation: sk-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes sk-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.sk-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 20px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.sk-lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sk-art {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: var(--r-md);
+}
+
+.sk-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sk-eyebrow {
+  width: 92px;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.sk-heading {
+  width: 168px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.sk-sub {
+  width: 246px;
+  max-width: 100%;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.sk-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.sk-btn {
+  width: 82px;
+  height: 30px;
+  border-radius: var(--r-md);
+}
+
+.sk-btn.wide {
+  width: 92px;
+}
+
+.sk-btn.narrow {
+  width: 64px;
+}
+
+.sk-section {
+  width: 64px;
+  height: 12px;
+  border-radius: 4px;
+  margin: 22px 0 10px;
+}
+
+.sk-posts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 16px 14px;
+}
+
+.sk-post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sk-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+}
+
+.sk-name {
+  width: 72%;
+  height: 10px;
+  border-radius: 4px;
+}
+
+.sk-meta {
+  width: 38%;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.sk-artists {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 16px 14px;
+}
+
+.sk-artist {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sk-face {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.sk-artist .sk-name {
+  width: 58%;
+}
+
+.sk-artist .sk-meta {
+  width: 40%;
+}
+
+/* 系统开了「减少动态效果」就退化成静态色块，不做扫光。 */
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+    background: var(--sk-base);
+  }
 }
 
 .hero {
