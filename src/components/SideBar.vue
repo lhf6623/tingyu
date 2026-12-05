@@ -6,6 +6,7 @@ import type { Playlist } from "../api";
 import { useCache } from "../composables/useCache";
 import { usePlayer } from "../composables/usePlayer";
 import { usePlaylists } from "../composables/usePlaylists";
+import ScrollArea from "./ScrollArea.vue";
 
 const props = defineProps<{
   authenticated: boolean;
@@ -150,42 +151,44 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
         <Icon name="refresh" :size="13" />
       </button>
     </div>
-    <div class="plist">
-      <button
-        v-for="playlist in playlists"
-        :key="playlist.id"
-        class="pitem"
-        :class="{ active: currentPlaylistId === playlist.id, playing: !!playbackOf(playlist) }"
-        :title="playlist.title"
-        @click="openPlaylist(playlist)"
-      >
-        <!-- 封面即播放键：正在播的那张点一下暂停，其余点封面等同点整行。 -->
-        <span class="pcover-wrap" @click.stop="onCoverClick(playlist)">
-          <img
-            v-if="playlist.coverUrl"
-            class="pcover"
-            :src="playlist.coverUrl"
-            alt=""
-            loading="lazy"
-          />
-          <span v-else class="pcover placeholder">
-            <Icon name="note" :size="12" />
-          </span>
-          <template v-if="playbackOf(playlist)">
-            <span class="veil" />
-            <span v-if="playbackOf(playlist) === 'playing'" class="eq"><i /><i /><i /></span>
-            <span v-if="playbackOf(playlist) === 'playing'" class="cover-pause">
-              <Icon name="pause" :size="9" />
+    <ScrollArea class="sa-grow">
+      <div class="plist">
+        <button
+          v-for="playlist in playlists"
+          :key="playlist.id"
+          class="pitem"
+          :class="{ active: currentPlaylistId === playlist.id, playing: !!playbackOf(playlist) }"
+          :title="playlist.title"
+          @click="openPlaylist(playlist)"
+        >
+          <!-- 封面即播放键：正在播的那张点一下暂停，其余点封面等同点整行。 -->
+          <span class="pcover-wrap" @click.stop="onCoverClick(playlist)">
+            <img
+              v-if="playlist.coverUrl"
+              class="pcover"
+              :src="playlist.coverUrl"
+              alt=""
+              loading="lazy"
+            />
+            <span v-else class="pcover placeholder">
+              <Icon name="note" :size="12" />
             </span>
-            <span v-else class="cover-play"><Icon name="play" :size="9" /></span>
-          </template>
-        </span>
-        <span class="ptitle ellipsis">{{ playlist.title }}</span>
-      </button>
-      <div v-if="!playlists.length" class="pempty">
-        {{ props.authenticated ? (playlistsLoading ? "加载中…" : "还没有歌单") : "登录后显示" }}
+            <template v-if="playbackOf(playlist)">
+              <span class="veil" />
+              <span v-if="playbackOf(playlist) === 'playing'" class="eq"><i /><i /><i /></span>
+              <span v-if="playbackOf(playlist) === 'playing'" class="cover-pause">
+                <Icon name="pause" :size="9" />
+              </span>
+              <span v-else class="cover-play"><Icon name="play" :size="9" /></span>
+            </template>
+          </span>
+          <span class="ptitle ellipsis">{{ playlist.title }}</span>
+        </button>
+        <div v-if="!playlists.length" class="pempty">
+          {{ props.authenticated ? (playlistsLoading ? "加载中…" : "还没有歌单") : "登录后显示" }}
+        </div>
       </div>
-    </div>
+    </ScrollArea>
 
     <div class="foot">
       <button class="user" @click.stop="menuOpen = !menuOpen">

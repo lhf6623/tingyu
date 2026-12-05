@@ -7,6 +7,7 @@ import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "
 import { useDiscover } from "../composables/useDiscover";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 const router = useRouter();
 const player = usePlayer();
@@ -154,132 +155,134 @@ function openArtist(artist: DiscoverArtist) {
 </script>
 
 <template>
-  <section class="page">
-    <div v-if="!feed" class="state">
-      <p v-if="loading">正在为你生成今日推荐…</p>
-      <template v-else>
-        <p>今日推荐暂时不可用。</p>
-        <button class="btn-ghost" @click="discover.load()">重试</button>
-      </template>
-    </div>
-
-    <template v-else>
-      <div class="hero" :class="{ live: playingDaily }">
-        <div class="hero-lead">
-          <!-- 2×2 拼贴而不是单张：这是 30 首的合集，用第一首代言会误导。 -->
-          <span v-if="daily.length" class="hero-art" aria-hidden="true">
-            <i
-              v-for="(cover, at) in heroCovers"
-              :key="at"
-              class="cell"
-              :style="cover ? { backgroundImage: `url(${cover})` } : undefined"
-            />
-          </span>
-          <!-- 标题是最容易点的地方，所以它也能展开列表；按钮留给习惯看按钮的人。 -->
-          <div
-            class="hero-text"
-            role="button"
-            tabindex="0"
-            title="打开今日推荐"
-            @click="openDaily"
-            @keydown.enter.prevent="openDaily"
-            @keydown.space.prevent="openDaily"
-          >
-            <p class="eyebrow">
-              Today · {{ dayText }}
-              <span v-if="currentIndex >= 0" class="live">
-                <i class="dot" :class="{ paused: !player.state.playing }" />
-                {{ currentIndex + 1 }} / {{ daily.length }}
-              </span>
-            </p>
-            <h2 v-if="daily.length">今日推荐 <em class="count">{{ daily.length }}</em> 首</h2>
-            <h2 v-else>还没有可以推荐的歌</h2>
-            <p class="sub">{{ subText }}</p>
-          </div>
-        </div>
-        <div class="actions">
-          <!-- 队列就是这份列表时，主按钮换成暂停/继续：再点一次「播放全部」会把进度清回第一首。 -->
-          <button v-if="currentIndex >= 0" class="btn-primary" @click="player.toggle()">
-            <Icon :name="player.state.playing ? 'pause' : 'play'" :size="14" />
-            {{ player.state.playing ? "暂停" : "继续播放" }}
-          </button>
-          <button v-else class="btn-primary" :disabled="!daily.length" @click="playAll">
-            <Icon name="play" :size="14" />
-            播放全部
-          </button>
-          <button class="btn-ghost" :disabled="!daily.length" @click="openDaily">
-            查看 {{ daily.length }} 首
-          </button>
-          <button class="btn-ghost" :disabled="loading" @click="reload">
-            {{ loading ? "生成中…" : "换一批" }}
-          </button>
-        </div>
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <div v-if="!feed" class="state">
+        <p v-if="loading">正在为你生成今日推荐…</p>
+        <template v-else>
+          <p>今日推荐暂时不可用。</p>
+          <button class="btn-ghost" @click="discover.load()">重试</button>
+        </template>
       </div>
 
-      <template v-if="feed.playlists.length">
-        <h3 class="section">精选歌单</h3>
-        <CoverGrid
-          :items="feed.playlists"
-          playable
-          :active-id="playlistSourceId"
-          :playing="player.state.playing"
-          :loading-id="busyPlaylist"
-          @select="openPlaylist"
-          @play="togglePlaylist"
-        />
-      </template>
-
-      <template v-if="feed.artists.length">
-        <h3 class="section">你的常听歌手</h3>
-        <div class="artists">
-          <button
-            v-for="artist in feed.artists"
-            :key="artist.id"
-            class="artist"
-            @click="openArtist(artist)"
-          >
-            <span class="art">
-              <img
-                v-if="artist.coverUrl"
-                class="face"
-                :src="artist.coverUrl"
-                alt=""
-                loading="lazy"
+      <template v-else>
+        <div class="hero" :class="{ live: playingDaily }">
+          <div class="hero-lead">
+            <!-- 2×2 拼贴而不是单张：这是 30 首的合集，用第一首代言会误导。 -->
+            <span v-if="daily.length" class="hero-art" aria-hidden="true">
+              <i
+                v-for="(cover, at) in heroCovers"
+                :key="at"
+                class="cell"
+                :style="cover ? { backgroundImage: `url(${cover})` } : undefined"
               />
-              <span v-else class="face placeholder">
-                <Icon name="note" :size="18" />
-              </span>
-              <span
-                class="play"
-                :class="{ on: artistSourceId === artist.id, busy: busyArtist === artist.id }"
-                role="button"
-                tabindex="0"
-                :title="
-                  artistSourceId === artist.id
-                    ? player.state.playing
-                      ? '暂停'
-                      : '继续播放'
-                    : '直接播放这位歌手'
-                "
-                @click.stop="toggleArtist(artist)"
-                @keydown.enter.stop.prevent="toggleArtist(artist)"
-                @keydown.space.stop.prevent="toggleArtist(artist)"
-              >
-                <Icon
-                  :name="artistSourceId === artist.id && player.state.playing ? 'pause' : 'play'"
-                  :size="13"
-                />
-              </span>
             </span>
-            <strong class="ellipsis">{{ artist.name }}</strong>
-            <small :class="{ live: artistSourceId === artist.id }">
-              {{ artistSubtitle(artist) }}
-            </small>
-          </button>
+            <!-- 标题是最容易点的地方，所以它也能展开列表；按钮留给习惯看按钮的人。 -->
+            <div
+              class="hero-text"
+              role="button"
+              tabindex="0"
+              title="打开今日推荐"
+              @click="openDaily"
+              @keydown.enter.prevent="openDaily"
+              @keydown.space.prevent="openDaily"
+            >
+              <p class="eyebrow">
+                Today · {{ dayText }}
+                <span v-if="currentIndex >= 0" class="live">
+                  <i class="dot" :class="{ paused: !player.state.playing }" />
+                  {{ currentIndex + 1 }} / {{ daily.length }}
+                </span>
+              </p>
+              <h2 v-if="daily.length">今日推荐 <em class="count">{{ daily.length }}</em> 首</h2>
+              <h2 v-else>还没有可以推荐的歌</h2>
+              <p class="sub">{{ subText }}</p>
+            </div>
+          </div>
+          <div class="actions">
+            <!-- 队列就是这份列表时，主按钮换成暂停/继续：再点一次「播放全部」会把进度清回第一首。 -->
+            <button v-if="currentIndex >= 0" class="btn-primary" @click="player.toggle()">
+              <Icon :name="player.state.playing ? 'pause' : 'play'" :size="14" />
+              {{ player.state.playing ? "暂停" : "继续播放" }}
+            </button>
+            <button v-else class="btn-primary" :disabled="!daily.length" @click="playAll">
+              <Icon name="play" :size="14" />
+              播放全部
+            </button>
+            <button class="btn-ghost" :disabled="!daily.length" @click="openDaily">
+              查看 {{ daily.length }} 首
+            </button>
+            <button class="btn-ghost" :disabled="loading" @click="reload">
+              {{ loading ? "生成中…" : "换一批" }}
+            </button>
+          </div>
         </div>
+
+        <template v-if="feed.playlists.length">
+          <h3 class="section">精选歌单</h3>
+          <CoverGrid
+            :items="feed.playlists"
+            playable
+            :active-id="playlistSourceId"
+            :playing="player.state.playing"
+            :loading-id="busyPlaylist"
+            @select="openPlaylist"
+            @play="togglePlaylist"
+          />
+        </template>
+
+        <template v-if="feed.artists.length">
+          <h3 class="section">你的常听歌手</h3>
+          <div class="artists">
+            <button
+              v-for="artist in feed.artists"
+              :key="artist.id"
+              class="artist"
+              @click="openArtist(artist)"
+            >
+              <span class="art">
+                <img
+                  v-if="artist.coverUrl"
+                  class="face"
+                  :src="artist.coverUrl"
+                  alt=""
+                  loading="lazy"
+                />
+                <span v-else class="face placeholder">
+                  <Icon name="note" :size="18" />
+                </span>
+                <span
+                  class="play"
+                  :class="{ on: artistSourceId === artist.id, busy: busyArtist === artist.id }"
+                  role="button"
+                  tabindex="0"
+                  :title="
+                    artistSourceId === artist.id
+                      ? player.state.playing
+                        ? '暂停'
+                        : '继续播放'
+                      : '直接播放这位歌手'
+                  "
+                  @click.stop="toggleArtist(artist)"
+                  @keydown.enter.stop.prevent="toggleArtist(artist)"
+                  @keydown.space.stop.prevent="toggleArtist(artist)"
+                >
+                  <Icon
+                    :name="artistSourceId === artist.id && player.state.playing ? 'pause' : 'play'"
+                    :size="13"
+                  />
+                </span>
+              </span>
+              <strong class="ellipsis">{{ artist.name }}</strong>
+              <small :class="{ live: artistSourceId === artist.id }">
+                {{ artistSubtitle(artist) }}
+              </small>
+            </button>
+          </div>
+        </template>
       </template>
-    </template>
-  </section>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

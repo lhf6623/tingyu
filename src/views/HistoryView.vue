@@ -5,6 +5,7 @@ import Icon from "../components/Icon.vue";
 import { api, errorText, type Track } from "../api";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -51,36 +52,38 @@ function playAll() {
 </script>
 
 <template>
-  <section class="page">
-    <header class="head">
-      <h2>播放记录</h2>
-      <span v-if="recent.length" class="count">{{ recent.length }} 首</span>
-      <div class="spacer" />
-      <button class="btn-ghost" :disabled="loading" @click="loadRecent">
-        {{ loading ? "加载中…" : "刷新" }}
-      </button>
-      <button class="btn-primary" :disabled="!recent.length" @click="playAll">
-        <Icon name="play" :size="14" />
-        播放全部
-      </button>
-    </header>
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <header class="head">
+        <h2>播放记录</h2>
+        <span v-if="recent.length" class="count">{{ recent.length }} 首</span>
+        <div class="spacer" />
+        <button class="btn-ghost" :disabled="loading" @click="loadRecent">
+          {{ loading ? "加载中…" : "刷新" }}
+        </button>
+        <button class="btn-primary" :disabled="!recent.length" @click="playAll">
+          <Icon name="play" :size="14" />
+          播放全部
+        </button>
+      </header>
 
-    <p class="source">来自账号的最近播放，只读展示。</p>
+      <p class="source">来自账号的最近播放，只读展示。</p>
 
-    <TrackList
-      :tracks="recent"
-      :current-id="current?.id"
-      :show-album="false"
-      :dense="true"
-      :loading="!loaded && loading"
-      empty-text="账号里还没有播放记录"
-      @play="play"
-    />
+      <TrackList
+        :tracks="recent"
+        :current-id="current?.id"
+        :show-album="false"
+        :dense="true"
+        :loading="!loaded && loading"
+        empty-text="账号里还没有播放记录"
+        @play="play"
+      />
 
-    <div v-if="loadError && loaded" class="sentinel">
-      <button class="btn-ghost" @click="loadRecent">加载失败，点击重试</button>
-    </div>
-  </section>
+      <div v-if="loadError && loaded" class="sentinel">
+        <button class="btn-ghost" @click="loadRecent">加载失败，点击重试</button>
+      </div>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

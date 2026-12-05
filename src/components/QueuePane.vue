@@ -5,6 +5,7 @@ import { api, artistText, errorText } from "../api";
 import { useLibrary } from "../composables/useLibrary";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "./ScrollArea.vue";
 
 const player = usePlayer();
 const { state } = player;
@@ -70,49 +71,51 @@ onBeforeUnmount(() => {
       </button>
     </header>
 
-    <div class="rows">
-      <div
-        v-for="(track, index) in state.queue"
-        :key="`${track.id}-${index}`"
-        class="row"
-        :class="{ active: index === state.cursor }"
-      >
-        <button
-          class="cover-btn"
-          :class="{
-            current: index === state.cursor,
-            playing: index === state.cursor && state.playing,
-          }"
-          :title="index === state.cursor ? (state.playing ? '暂停' : '继续播放') : '播放'"
-          @click="onPlayClick(index)"
+    <ScrollArea class="sa-grow">
+      <div class="rows">
+        <div
+          v-for="(track, index) in state.queue"
+          :key="`${track.id}-${index}`"
+          class="row"
+          :class="{ active: index === state.cursor }"
         >
-          <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
-          <span v-else class="cover placeholder"><Icon name="note" :size="15" /></span>
-          <span
-            v-if="index === state.cursor && state.playing"
-            class="eq"
-            :class="{ on: state.playing }"
-          ><i /><i /><i /></span>
-          <span class="play"><Icon name="play" :size="16" /></span>
-          <span class="pause"><Icon name="pause" :size="16" /></span>
-        </button>
-        <span class="meta">
-          <span class="title ellipsis">{{ track.title }}</span>
-          <span class="sub ellipsis">{{ artistText(track) || "未知艺人" }}</span>
-        </span>
-        <button
-          class="fav"
-          :class="{ on: library.isFavorite(track), busy: pending.has(track.id) }"
-          title="收藏 / 取消收藏"
-          @click="toggleFavorite(track.id)"
-        >
-          <Icon :name="library.isFavorite(track) ? 'heart-filled' : 'heart'" :size="15" />
-        </button>
-        <button class="del" title="从队列移除" @click="player.removeAt(index)">
-          <Icon name="close" :size="13" />
-        </button>
+          <button
+            class="cover-btn"
+            :class="{
+              current: index === state.cursor,
+              playing: index === state.cursor && state.playing,
+            }"
+            :title="index === state.cursor ? (state.playing ? '暂停' : '继续播放') : '播放'"
+            @click="onPlayClick(index)"
+          >
+            <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
+            <span v-else class="cover placeholder"><Icon name="note" :size="15" /></span>
+            <span
+              v-if="index === state.cursor && state.playing"
+              class="eq"
+              :class="{ on: state.playing }"
+            ><i /><i /><i /></span>
+            <span class="play"><Icon name="play" :size="16" /></span>
+            <span class="pause"><Icon name="pause" :size="16" /></span>
+          </button>
+          <span class="meta">
+            <span class="title ellipsis">{{ track.title }}</span>
+            <span class="sub ellipsis">{{ artistText(track) || "未知艺人" }}</span>
+          </span>
+          <button
+            class="fav"
+            :class="{ on: library.isFavorite(track), busy: pending.has(track.id) }"
+            title="收藏 / 取消收藏"
+            @click="toggleFavorite(track.id)"
+          >
+            <Icon :name="library.isFavorite(track) ? 'heart-filled' : 'heart'" :size="15" />
+          </button>
+          <button class="del" title="从队列移除" @click="player.removeAt(index)">
+            <Icon name="close" :size="13" />
+          </button>
+        </div>
       </div>
-    </div>
+    </ScrollArea>
   </div>
 </template>
 

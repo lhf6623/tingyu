@@ -176,6 +176,17 @@ body {
   padding: 20px 24px 0;
 }
 
+/* ScrollArea 的两种包裹尺寸：页面撑满内容区；侧栏 / 队列占满剩余高度。
+ * 滚动仍由里面的元素负责，这里只负责给自绘滚动条一个定位基准。 */
+.sa-page {
+  height: 100%;
+}
+
+.sa-grow {
+  flex: 1;
+  min-height: 0;
+}
+
 /* 输入框仍要能正常选字编辑 */
 input,
 textarea,
@@ -263,11 +274,20 @@ input {
   background: transparent;
 }
 
+/* 静止时透明：滚动条只在指针移进滚动区时显形。
+ * 用颜色过渡而不是 display 切换，滚动条出现 / 消失时不会挤动内容或跳动槽位。 */
 ::-webkit-scrollbar-thumb {
-  background-color: var(--scroll-thumb);
+  background-color: transparent;
   background-clip: content-box;
   border: 3px solid transparent;
   border-radius: 999px;
+  transition: background-color 0.16s ease;
+}
+
+/* 指针在滚动容器里（含其子元素）就显形。套了 ScrollArea 的滚动区由组件接管，
+ * 原生滑块另有更高优先级的透明规则；这里兜住标题栏搜索下拉这类小浮层。 */
+*:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
 }
 
 ::-webkit-scrollbar-thumb:hover {

@@ -14,6 +14,7 @@ import {
 import { ACCENTS, THEME_MODES, useTheme } from "../composables/useTheme";
 import { useToast } from "../composables/useToast";
 import { useWindowControls } from "../composables/useWindowControls";
+import ScrollArea from "../components/ScrollArea.vue";
 
 // 账号信息直接读会话 store：外壳不再按路由特判后往下传 props。
 const { accountLabel, expireTime, logout } = useAuth();
@@ -103,171 +104,173 @@ onMounted(() => void refreshCache());
 </script>
 
 <template>
-  <section class="page">
-    <header class="head"><h2>设置</h2></header>
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <header class="head"><h2>设置</h2></header>
 
-    <div class="cols">
-      <div class="col">
-        <div class="group">
-          <h3>外观</h3>
-          <div class="row">
-            <span class="label">主题</span>
-            <div class="segmented">
-              <button
-                v-for="item in THEME_MODES"
-                :key="item.value"
-                :class="{ on: themeMode === item.value }"
-                @click="setMode(item.value)"
-              >
-                {{ item.label }}
-              </button>
-            </div>
-          </div>
-          <div class="row">
-            <span class="label">强调色</span>
-            <div class="swatches">
-              <button
-                v-for="item in ACCENTS"
-                :key="item.value"
-                class="swatch"
-                :class="{ on: themeAccent === item.value }"
-                :style="{ background: item.swatch }"
-                :title="item.label"
-                :aria-label="item.label"
-                :aria-pressed="themeAccent === item.value"
-                @click="setAccent(item.value)"
-              />
-            </div>
-          </div>
-          <p class="note">「跟随系统」随系统深浅模式自动切换。</p>
-        </div>
-
-        <div class="group">
-          <h3>播放</h3>
-          <div class="row">
-            <span class="label">音质</span>
-            <div class="segmented">
-              <button :class="{ on: state.quality === 'standard' }" @click="player.setQuality('standard')">
-                标准
-              </button>
-              <button :class="{ on: state.quality === 'lossless' }" @click="player.setQuality('lossless')">
-                无损
-              </button>
-            </div>
-          </div>
-          <div class="row">
-            <span class="label">播放模式</span>
-            <button class="value" @click="player.cycleMode()">{{ modeText }} ›</button>
-          </div>
-          <p class="note">无损需账号权限，实际音质以服务端为准。</p>
-        </div>
-
-        <div class="group">
-          <h3>窗口</h3>
-          <div class="row">
-            <span class="label">关闭窗口时最小化到托盘</span>
-            <button
-              class="switch"
-              :class="{ on: state.closeToTray }"
-              :aria-pressed="state.closeToTray"
-              @click="player.setCloseToTray(!state.closeToTray)"
-            >
-              <span class="knob" />
-            </button>
-          </div>
-          <p class="note">关闭后应用在托盘继续运行，右键托盘图标可退出。</p>
-        </div>
-
-        <div class="group">
-          <h3>快捷键</h3>
-          <div v-for="action in SHORTCUT_ORDER" :key="action" class="row">
-            <span class="label">{{ SHORTCUT_LABELS[action] }}</span>
-            <span class="keys">
-              <button
-                class="keycap"
-                :class="{ recording: recording === action }"
-                @click="startRecording(action)"
-              >
-                {{ keyText(action) }}
-              </button>
-              <span class="global-toggle" title="系统级快捷键，窗口未聚焦时也生效">
-                <span class="mini-label">全局</span>
+      <div class="cols">
+        <div class="col">
+          <div class="group">
+            <h3>外观</h3>
+            <div class="row">
+              <span class="label">主题</span>
+              <div class="segmented">
                 <button
-                  class="switch"
-                  :class="{ on: globalOn[action] }"
-                  :aria-pressed="globalOn[action]"
-                  @click="setGlobal(action, !globalOn[action])"
+                  v-for="item in THEME_MODES"
+                  :key="item.value"
+                  :class="{ on: themeMode === item.value }"
+                  @click="setMode(item.value)"
                 >
-                  <span class="knob" />
+                  {{ item.label }}
                 </button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="label">强调色</span>
+              <div class="swatches">
+                <button
+                  v-for="item in ACCENTS"
+                  :key="item.value"
+                  class="swatch"
+                  :class="{ on: themeAccent === item.value }"
+                  :style="{ background: item.swatch }"
+                  :title="item.label"
+                  :aria-label="item.label"
+                  :aria-pressed="themeAccent === item.value"
+                  @click="setAccent(item.value)"
+                />
+              </div>
+            </div>
+            <p class="note">「跟随系统」随系统深浅模式自动切换。</p>
+          </div>
+
+          <div class="group">
+            <h3>播放</h3>
+            <div class="row">
+              <span class="label">音质</span>
+              <div class="segmented">
+                <button :class="{ on: state.quality === 'standard' }" @click="player.setQuality('standard')">
+                  标准
+                </button>
+                <button :class="{ on: state.quality === 'lossless' }" @click="player.setQuality('lossless')">
+                  无损
+                </button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="label">播放模式</span>
+              <button class="value" @click="player.cycleMode()">{{ modeText }} ›</button>
+            </div>
+            <p class="note">无损需账号权限，实际音质以服务端为准。</p>
+          </div>
+
+          <div class="group">
+            <h3>窗口</h3>
+            <div class="row">
+              <span class="label">关闭窗口时最小化到托盘</span>
+              <button
+                class="switch"
+                :class="{ on: state.closeToTray }"
+                :aria-pressed="state.closeToTray"
+                @click="player.setCloseToTray(!state.closeToTray)"
+              >
+                <span class="knob" />
+              </button>
+            </div>
+            <p class="note">关闭后应用在托盘继续运行，右键托盘图标可退出。</p>
+          </div>
+
+          <div class="group">
+            <h3>快捷键</h3>
+            <div v-for="action in SHORTCUT_ORDER" :key="action" class="row">
+              <span class="label">{{ SHORTCUT_LABELS[action] }}</span>
+              <span class="keys">
+                <button
+                  class="keycap"
+                  :class="{ recording: recording === action }"
+                  @click="startRecording(action)"
+                >
+                  {{ keyText(action) }}
+                </button>
+                <span class="global-toggle" title="系统级快捷键，窗口未聚焦时也生效">
+                  <span class="mini-label">全局</span>
+                  <button
+                    class="switch"
+                    :class="{ on: globalOn[action] }"
+                    :aria-pressed="globalOn[action]"
+                    @click="setGlobal(action, !globalOn[action])"
+                  >
+                    <span class="knob" />
+                  </button>
+                </span>
               </span>
-            </span>
+            </div>
+            <p v-if="shortcutError" class="bad-note">{{ shortcutError }}</p>
+            <div class="row">
+              <span class="label">恢复默认键位</span>
+              <button class="action" @click="resetAll">重置</button>
+            </div>
+            <p class="note">Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。</p>
           </div>
-          <p v-if="shortcutError" class="bad-note">{{ shortcutError }}</p>
-          <div class="row">
-            <span class="label">恢复默认键位</span>
-            <button class="action" @click="resetAll">重置</button>
-          </div>
-          <p class="note">Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。</p>
-        </div>
+            </div>
+
+            <div class="col">
+          <div class="group">
+            <h3>缓存</h3>
+            <div class="row">
+              <span class="label">重新加载界面</span>
+              <button class="action" @click="reloadUI">重新加载</button>
+            </div>
+            <div class="row">
+              <span class="label">打开控制台</span>
+              <button class="action" @click="openDevtools">打开</button>
+            </div>
+            <div class="row">
+              <span class="label">刷新收藏与歌单</span>
+              <button class="action" @click="refreshData">刷新</button>
+            </div>
+            <div class="row">
+              <span class="label">歌词缓存</span>
+              <span class="value static">{{ cacheText }}</span>
+            </div>
+            <div class="row">
+              <span class="label">清除歌词缓存</span>
+              <button class="danger" @click="clearCache">清除</button>
+            </div>
+            <p class="note">重新加载会刷新整个页面；歌词文本按 90 天缓存。</p>
           </div>
 
-          <div class="col">
-        <div class="group">
-          <h3>缓存</h3>
-          <div class="row">
-            <span class="label">重新加载界面</span>
-            <button class="action" @click="reloadUI">重新加载</button>
+          <div class="group">
+            <h3>账号</h3>
+            <div class="row">
+              <span class="label">当前账号</span>
+              <span class="value static">{{ accountLabel ?? "未登录" }}</span>
+            </div>
+            <div class="row">
+              <span class="label">音乐会话到期</span>
+              <span class="value static">{{ expireText }}</span>
+            </div>
+            <div class="row">
+              <span class="label">退出登录</span>
+              <button class="danger" @click="logout()">退出</button>
+            </div>
+            <p class="note">会话失效后需重新扫码登录。</p>
           </div>
-          <div class="row">
-            <span class="label">打开控制台</span>
-            <button class="action" @click="openDevtools">打开</button>
-          </div>
-          <div class="row">
-            <span class="label">刷新收藏与歌单</span>
-            <button class="action" @click="refreshData">刷新</button>
-          </div>
-          <div class="row">
-            <span class="label">歌词缓存</span>
-            <span class="value static">{{ cacheText }}</span>
-          </div>
-          <div class="row">
-            <span class="label">清除歌词缓存</span>
-            <button class="danger" @click="clearCache">清除</button>
-          </div>
-          <p class="note">重新加载会刷新整个页面；歌词文本按 90 天缓存。</p>
-        </div>
 
-        <div class="group">
-          <h3>账号</h3>
-          <div class="row">
-            <span class="label">当前账号</span>
-            <span class="value static">{{ accountLabel ?? "未登录" }}</span>
+          <div class="group">
+            <h3>关于</h3>
+            <div class="row">
+              <span class="label">版本</span>
+              <span class="value static">{{ version }}</span>
+            </div>
+            <p class="note">
+              听屿 Tingyu · 非官方第三方桌面客户端，与任何音乐服务提供方无隶属或合作关系，仅供个人学习自用。
+            </p>
           </div>
-          <div class="row">
-            <span class="label">音乐会话到期</span>
-            <span class="value static">{{ expireText }}</span>
-          </div>
-          <div class="row">
-            <span class="label">退出登录</span>
-            <button class="danger" @click="logout()">退出</button>
-          </div>
-          <p class="note">会话失效后需重新扫码登录。</p>
-        </div>
-
-        <div class="group">
-          <h3>关于</h3>
-          <div class="row">
-            <span class="label">版本</span>
-            <span class="value static">{{ version }}</span>
-          </div>
-          <p class="note">
-            听屿 Tingyu · 非官方第三方桌面客户端，与任何音乐服务提供方无隶属或合作关系，仅供个人学习自用。
-          </p>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

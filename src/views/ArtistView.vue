@@ -8,6 +8,7 @@ import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { usePlayer } from "../composables/usePlayer";
 import { sharedFirstPage } from "../composables/useFirstPage";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/artist/:id）；每个 URL 一个实例，不需要再 watch props 重载。
 const props = defineProps<{ id: string }>();
@@ -166,67 +167,69 @@ onBeforeUnmount(() => seen.clear());
 </script>
 
 <template>
-  <section class="page">
-    <DetailHeader
-      :cover-url="artist?.coverUrl"
-      :title="artist?.name ?? ''"
-      :meta="meta"
-      :playable="tab !== 'albums' && tracks.length > 0"
-      @play-all="playAll"
-    />
-
-    <div class="tabs">
-      <button
-        class="tab"
-        :class="{ on: tab === 'featured' }"
-        @click="tab = 'featured'"
-      >精选歌曲</button>
-      <button
-        class="tab"
-        :class="{ on: tab === 'all' }"
-        @click="tab = 'all'"
-      >全部歌曲</button>
-      <button
-        class="tab"
-        :class="{ on: tab === 'albums' }"
-        @click="tab = 'albums'"
-      >专辑</button>
-    </div>
-
-    <div v-if="listError" class="error">
-      <span>{{ tab === 'all' ? '专辑加载失败' : '加载失败' }}</span>
-      <button class="btn-ghost" @click="tab === 'all' ? loadNextAlbum() : load()">重试</button>
-    </div>
-
-    <template v-else-if="tab === 'albums'">
-      <div v-if="loading" class="hint">加载中…</div>
-      <div v-else-if="!albums.length" class="hint">暂无专辑</div>
-      <div v-else class="albums">
-        <button v-for="album in albums" :key="album.id" class="card" @click="openAlbum(album)">
-          <img v-if="album.coverUrl" class="cover" :src="album.coverUrl" alt="" loading="lazy" />
-          <span v-else class="cover" />
-          <span class="title ellipsis">{{ album.title }}</span>
-        </button>
-      </div>
-    </template>
-
-    <template v-else>
-      <TrackList
-        :tracks="tracks"
-        :current-id="current?.id"
-        :show-album="tab === 'all'"
-        :link-artists="false"
-        :loading="listLoading && !tracks.length"
-        empty-text="没有可播放的曲目"
-        @play="play"
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <DetailHeader
+        :cover-url="artist?.coverUrl"
+        :title="artist?.name ?? ''"
+        :meta="meta"
+        :playable="tab !== 'albums' && tracks.length > 0"
+        @play-all="playAll"
       />
 
-      <!-- 全部歌曲：每次进入视口拉下一张专辑，加载完移除哨兵 -->
-      <div v-if="canLoadMore" ref="sentinel" class="sentinel">
-        <span v-if="allLoading">加载下一张专辑…</span>
+      <div class="tabs">
+        <button
+          class="tab"
+          :class="{ on: tab === 'featured' }"
+          @click="tab = 'featured'"
+        >精选歌曲</button>
+        <button
+          class="tab"
+          :class="{ on: tab === 'all' }"
+          @click="tab = 'all'"
+        >全部歌曲</button>
+        <button
+          class="tab"
+          :class="{ on: tab === 'albums' }"
+          @click="tab = 'albums'"
+        >专辑</button>
       </div>
-    </template>
-  </section>
+
+      <div v-if="listError" class="error">
+        <span>{{ tab === 'all' ? '专辑加载失败' : '加载失败' }}</span>
+        <button class="btn-ghost" @click="tab === 'all' ? loadNextAlbum() : load()">重试</button>
+      </div>
+
+      <template v-else-if="tab === 'albums'">
+        <div v-if="loading" class="hint">加载中…</div>
+        <div v-else-if="!albums.length" class="hint">暂无专辑</div>
+        <div v-else class="albums">
+          <button v-for="album in albums" :key="album.id" class="card" @click="openAlbum(album)">
+            <img v-if="album.coverUrl" class="cover" :src="album.coverUrl" alt="" loading="lazy" />
+            <span v-else class="cover" />
+            <span class="title ellipsis">{{ album.title }}</span>
+          </button>
+        </div>
+      </template>
+
+      <template v-else>
+        <TrackList
+          :tracks="tracks"
+          :current-id="current?.id"
+          :show-album="tab === 'all'"
+          :link-artists="false"
+          :loading="listLoading && !tracks.length"
+          empty-text="没有可播放的曲目"
+          @play="play"
+        />
+
+        <!-- 全部歌曲：每次进入视口拉下一张专辑，加载完移除哨兵 -->
+        <div v-if="canLoadMore" ref="sentinel" class="sentinel">
+          <span v-if="allLoading">加载下一张专辑…</span>
+        </div>
+      </template>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

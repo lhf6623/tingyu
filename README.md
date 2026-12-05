@@ -126,6 +126,7 @@ pnpm test                 # Rust 单测
 src/
   components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay
                  通用件：TrackList CoverGrid DetailHeader Icon ToastHost
+                 滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现）
                  无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
                  启动：BootScreen
   views/         Login 与 9 个业务页：Discover Daily Favorites History Search

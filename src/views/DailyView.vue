@@ -5,6 +5,7 @@ import TrackList from "../components/TrackList.vue";
 import type { Track } from "../api";
 import { useDiscover } from "../composables/useDiscover";
 import { usePlayer } from "../composables/usePlayer";
+import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -46,33 +47,35 @@ function play(_track: Track, index: number) {
 </script>
 
 <template>
-  <section class="page">
-    <DetailHeader
-      v-if="feed"
-      :covers="covers"
-      title="今日推荐"
-      :subtitle="subtitle"
-      :meta="meta"
-      :playable="!!tracks.length"
-      @play-all="playAll"
-    />
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <DetailHeader
+        v-if="feed"
+        :covers="covers"
+        title="今日推荐"
+        :subtitle="subtitle"
+        :meta="meta"
+        :playable="!!tracks.length"
+        @play-all="playAll"
+      />
 
-    <div v-if="!feed" class="state">
-      <p v-if="loading">正在为你生成今日推荐…</p>
-      <template v-else>
-        <p>今日推荐暂时不可用。</p>
-        <button class="btn-ghost" @click="discover.load()">重试</button>
-      </template>
-    </div>
+      <div v-if="!feed" class="state">
+        <p v-if="loading">正在为你生成今日推荐…</p>
+        <template v-else>
+          <p>今日推荐暂时不可用。</p>
+          <button class="btn-ghost" @click="discover.load()">重试</button>
+        </template>
+      </div>
 
-    <TrackList
-      v-else
-      :tracks="tracks"
-      :current-id="current?.id"
-      empty-text="收藏一些歌曲后，这里会出现为你挑的歌"
-      @play="play"
-    />
-  </section>
+      <TrackList
+        v-else
+        :tracks="tracks"
+        :current-id="current?.id"
+        empty-text="收藏一些歌曲后，这里会出现为你挑的歌"
+        @play="play"
+      />
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

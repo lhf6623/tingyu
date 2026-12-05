@@ -5,6 +5,7 @@ import TrackList from "../components/TrackList.vue";
 import { api, artistText, errorText, type AlbumMeta, type Track } from "../api";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/album/:id）；每个 URL 一个实例，不需要再 watch props 重载。
 const props = defineProps<{ id: string }>();
@@ -54,25 +55,27 @@ function artistLine(meta: AlbumMeta | null): string {
 </script>
 
 <template>
-  <section class="page">
-    <DetailHeader
-      :cover-url="album?.coverUrl"
-      :title="album?.title || ''"
-      :subtitle="artistLine(album)"
-      :meta="album?.count ? `${album.count} 首` : tracks.length ? `${tracks.length} 首` : ''"
-      :playable="tracks.length > 0"
-      @play-all="playAll"
-    />
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <DetailHeader
+        :cover-url="album?.coverUrl"
+        :title="album?.title || ''"
+        :subtitle="artistLine(album)"
+        :meta="album?.count ? `${album.count} 首` : tracks.length ? `${tracks.length} 首` : ''"
+        :playable="tracks.length > 0"
+        @play-all="playAll"
+      />
 
-    <TrackList
-      :tracks="tracks"
-      :current-id="current?.id"
-      :show-album="false"
-      :loading="loading"
-      empty-text="这张专辑没有可播放的曲目"
-      @play="play"
-    />
-  </section>
+      <TrackList
+        :tracks="tracks"
+        :current-id="current?.id"
+        :show-album="false"
+        :loading="loading"
+        empty-text="这张专辑没有可播放的曲目"
+        @play="play"
+      />
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

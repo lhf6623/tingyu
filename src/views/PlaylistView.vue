@@ -7,6 +7,7 @@ import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { fetchPlaylistFirstPage } from "../composables/usePlaylistFirstPage";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/playlist/:kind/:id）；每个 URL 一个实例，不需要再 watch props 重载。
 const props = defineProps<{ id: string; kind: string }>();
@@ -71,36 +72,38 @@ function play(track: Track, index: number) {
 </script>
 
 <template>
-  <section class="page">
-    <DetailHeader
-      :cover-url="playlist?.coverUrl"
-      :title="playlist?.title ?? ''"
-      :subtitle="playlist?.description"
-      :meta="playlist?.count ? `${playlist.count} 首` : tracks.length ? `${tracks.length} 首已加载` : ''"
-      :playable="tracks.length > 0"
-      @play-all="playAll"
-    />
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <DetailHeader
+        :cover-url="playlist?.coverUrl"
+        :title="playlist?.title ?? ''"
+        :subtitle="playlist?.description"
+        :meta="playlist?.count ? `${playlist.count} 首` : tracks.length ? `${tracks.length} 首已加载` : ''"
+        :playable="tracks.length > 0"
+        @play-all="playAll"
+      />
 
-    <TrackList
-      :tracks="tracks"
-      :current-id="current?.id"
-      :show-duration="false"
-      :loading="loading && !tracks.length"
-      empty-text="这个歌单还没有歌曲"
-      @play="play"
-    />
+      <TrackList
+        :tracks="tracks"
+        :current-id="current?.id"
+        :show-duration="false"
+        :loading="loading && !tracks.length"
+        empty-text="这个歌单还没有歌曲"
+        @play="play"
+      />
 
-    <!-- 首屏空列表由 TrackList 自己显示「加载中」，这里只负责翻页/重试，
-         否则首屏 loading=true 时两处会各显示一个。 -->
-    <div
-      v-if="loadError || hasMore || (loading && tracks.length)"
-      ref="sentinel"
-      class="sentinel"
-    >
-      <span v-if="loading">加载中…</span>
-      <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
-    </div>
-  </section>
+      <!-- 首屏空列表由 TrackList 自己显示「加载中」，这里只负责翻页/重试，
+           否则首屏 loading=true 时两处会各显示一个。 -->
+      <div
+        v-if="loadError || hasMore || (loading && tracks.length)"
+        ref="sentinel"
+        class="sentinel"
+      >
+        <span v-if="loading">加载中…</span>
+        <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
+      </div>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

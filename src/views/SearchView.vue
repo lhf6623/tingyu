@@ -5,6 +5,7 @@ import { type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { usePlayer } from "../composables/usePlayer";
 import { useSearch } from "../composables/useSearch";
+import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -47,25 +48,27 @@ function play(track: Track, index: number) {
 </script>
 
 <template>
-  <section class="page">
-    <header class="result-head">
-      <h2 class="ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
-      <span v-if="results.length" class="count">已加载 {{ results.length }} 首</span>
-    </header>
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <header class="result-head">
+        <h2 class="ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
+        <span v-if="results.length" class="count">已加载 {{ results.length }} 首</span>
+      </header>
 
-    <TrackList
-      :tracks="results"
-      :current-id="current?.id"
-      :loading="loading && !results.length"
-      :empty-text="emptyText"
-      @play="play"
-    />
+      <TrackList
+        :tracks="results"
+        :current-id="current?.id"
+        :loading="loading && !results.length"
+        :empty-text="emptyText"
+        @play="play"
+      />
 
-    <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
-    <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
-      <span v-if="loading">加载中…</span>
-    </div>
-  </section>
+      <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
+      <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
+        <span v-if="loading">加载中…</span>
+      </div>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>

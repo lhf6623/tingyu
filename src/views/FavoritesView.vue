@@ -7,6 +7,7 @@ import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { useLibrary } from "../composables/useLibrary";
 import { usePlayer } from "../composables/usePlayer";
 import { useToast } from "../composables/useToast";
+import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -93,35 +94,37 @@ function playAll() {
 </script>
 
 <template>
-  <section class="page">
-    <header class="head">
-      <h2>我的收藏</h2>
-      <span v-if="tracks.length" class="count">已加载 {{ tracks.length }} 首</span>
-      <div class="spacer" />
-      <button class="btn-primary" :disabled="!tracks.length" @click="playAll">
-        <Icon name="play" :size="14" />
-        播放全部
-      </button>
-    </header>
+  <ScrollArea class="sa-page">
+    <section class="page">
+      <header class="head">
+        <h2>我的收藏</h2>
+        <span v-if="tracks.length" class="count">已加载 {{ tracks.length }} 首</span>
+        <div class="spacer" />
+        <button class="btn-primary" :disabled="!tracks.length" @click="playAll">
+          <Icon name="play" :size="14" />
+          播放全部
+        </button>
+      </header>
 
-    <TrackList
-      :tracks="tracks"
-      :current-id="current?.id"
-      :loading="loading && !tracks.length"
-      empty-text="收藏里还没有歌曲"
-      @play="play"
-    />
+      <TrackList
+        :tracks="tracks"
+        :current-id="current?.id"
+        :loading="loading && !tracks.length"
+        empty-text="收藏里还没有歌曲"
+        @play="play"
+      />
 
-    <!-- 首屏由 TrackList 显示加载中，这里只管翻页/重试，避免两处同时出现 -->
-    <div
-      v-if="loadError || hasMore || (loading && tracks.length)"
-      ref="sentinel"
-      class="sentinel"
-    >
-      <span v-if="loading">加载中…</span>
-      <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
-    </div>
-  </section>
+      <!-- 首屏由 TrackList 显示加载中，这里只管翻页/重试，避免两处同时出现 -->
+      <div
+        v-if="loadError || hasMore || (loading && tracks.length)"
+        ref="sentinel"
+        class="sentinel"
+      >
+        <span v-if="loading">加载中…</span>
+        <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
+      </div>
+    </section>
+  </ScrollArea>
 </template>
 
 <style scoped>
