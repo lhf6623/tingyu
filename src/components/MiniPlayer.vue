@@ -160,15 +160,15 @@ onBeforeUnmount(() => {
           <span class="cover-hint"><Icon name="win-restore" :size="12" /></span>
         </button>
 
-        <div class="meta">
-          <div class="title">{{ current?.title ?? "未在播放" }}</div>
-          <div class="sub">{{ subText }}</div>
-        </div>
+        <div class="center">
+          <div class="meta">
+            <div class="title">{{ current?.title ?? "未在播放" }}</div>
+            <div class="sub">{{ subText }}</div>
+          </div>
 
-        <div class="controls">
-          <div class="actions">
+          <div class="transport">
             <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
-              <Icon name="prev" :size="14" />
+              <Icon name="prev" :size="16" />
             </button>
             <button
               class="play"
@@ -177,33 +177,33 @@ onBeforeUnmount(() => {
               @click="player.toggle()"
             >
               <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
-              <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="14" />
+              <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="18" />
             </button>
             <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
-              <Icon name="next" :size="14" />
+              <Icon name="next" :size="16" />
             </button>
           </div>
+        </div>
 
-          <div class="state">
-            <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
-              <Icon :name="modeIcon" :size="14" />
-            </button>
-            <button
-              class="icon-btn fav"
-              :class="{ on: favorite }"
-              :disabled="!current || favoriteBusy"
-              :title="favorite ? '取消收藏' : '收藏'"
-              @click="toggleFavorite"
-            >
-              <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="14" />
-            </button>
-            <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-              <Icon name="win-restore" :size="13" />
-            </button>
-            <button class="icon-btn narrow" title="关闭到托盘" @click="close">
-              <Icon name="close" :size="13" />
-            </button>
-          </div>
+        <div class="state">
+          <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
+            <Icon :name="modeIcon" :size="16" />
+          </button>
+          <button
+            class="icon-btn fav"
+            :class="{ on: favorite }"
+            :disabled="!current || favoriteBusy"
+            :title="favorite ? '取消收藏' : '收藏'"
+            @click="toggleFavorite"
+          >
+            <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="16" />
+          </button>
+          <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
+            <Icon name="win-restore" :size="15" />
+          </button>
+          <button class="icon-btn narrow" title="关闭到托盘" @click="close">
+            <Icon name="close" :size="15" />
+          </button>
         </div>
       </div>
 
@@ -302,10 +302,60 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-.meta {
+/* 中间这一块空闲时放歌名/艺人，悬停时原地换成播放三键。两者都绝对定位，
+ * 宽度不变，所以右侧四个常驻按钮不会被挤动。 */
+.center {
+  position: relative;
   min-width: 0;
-  align-self: center;
-  padding-top: 1px;
+  height: 100%;
+}
+
+.meta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  transition:
+    opacity 0.12s ease,
+    visibility 0s linear 0.12s;
+}
+
+.transport {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(4px);
+  transition:
+    opacity 0.14s ease,
+    transform 0.16s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s linear 0.14s;
+}
+
+.mini:hover .meta {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.1s ease,
+    visibility 0s linear 0.1s;
+}
+
+.mini:hover .transport {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition:
+    opacity 0.14s ease,
+    transform 0.16s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s;
 }
 
 .title {
@@ -330,49 +380,6 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* 右侧固定四个常驻按钮（循环、收藏、退出迷你、关闭）；只有播放 / 上一首 / 下一首
- * 收在悬停滑出的 .actions 里。用 max-width 参与 grid 布局，文字会跟着收窄，而不是被盖住。 */
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: none;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0;
-  /* flex 子项默认 min-width:auto，会被内容撑住；不写 0 的话 max-width:0 也收不干净，
-   * 隐藏的播放键会一直占着右侧空间。 */
-  min-width: 0;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateX(6px);
-  transition:
-    max-width 0.18s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
-    visibility 0s linear 0.18s;
-}
-
-.mini:hover .actions {
-  max-width: 78px;
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transform: none;
-  transition:
-    max-width 0.18s cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 0.16s ease,
-    transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
-    visibility 0s;
-}
-
 .state {
   display: flex;
   align-items: center;
@@ -390,9 +397,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
   color: rgba(255, 255, 255, 0.74);
   flex: none;
   transition:
@@ -416,8 +423,9 @@ onBeforeUnmount(() => {
 }
 
 .icon-btn.narrow {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
   color: rgba(255, 255, 255, 0.5);
 }
 
@@ -430,8 +438,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   margin: 0 1px;
   border-radius: 50%;
   background: #fff;

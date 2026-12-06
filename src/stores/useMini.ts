@@ -21,9 +21,9 @@ import {
 const MINI_ON_KEY = "tingyu.mini.on";
 const MINI_BOUNDS_KEY = "tingyu.mini.bounds";
 
-export const MINI_WIDTH = 340;
+export const MINI_WIDTH = 300;
 export const MINI_HEIGHT = 64;
-const MINI_MIN_WIDTH = 300;
+const MINI_MIN_WIDTH = 260;
 const MINI_MIN_HEIGHT = 56;
 const NORMAL_MIN_WIDTH = 900;
 const NORMAL_MIN_HEIGHT = 560;
