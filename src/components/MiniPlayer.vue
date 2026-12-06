@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
 
         <div class="state">
           <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
-            <Icon :name="modeIcon" :size="16" />
+            <Icon :name="modeIcon" :size="18" />
           </button>
           <button
             class="icon-btn fav"
@@ -196,13 +196,13 @@ onBeforeUnmount(() => {
             :title="favorite ? '取消收藏' : '收藏'"
             @click="toggleFavorite"
           >
-            <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="16" />
+            <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="18" />
           </button>
           <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-            <Icon name="win-restore" :size="15" />
+            <Icon name="win-restore" :size="17" />
           </button>
           <button class="icon-btn narrow" title="关闭到托盘" @click="close">
-            <Icon name="close" :size="15" />
+            <Icon name="close" :size="17" />
           </button>
         </div>
       </div>
@@ -397,9 +397,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
   color: rgba(255, 255, 255, 0.74);
   flex: none;
   transition:
@@ -423,9 +423,9 @@ onBeforeUnmount(() => {
 }
 
 .icon-btn.narrow {
-  width: 20px;
-  height: 20px;
-  border-radius: 7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 8px;
   color: rgba(255, 255, 255, 0.5);
 }
 
