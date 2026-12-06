@@ -2,7 +2,7 @@
 import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     items: Playlist[];
     emptyText?: string;
@@ -21,24 +21,50 @@ withDefaults(
 );
 
 const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playlist] }>();
+
+/**
+ * 播放键有常态 / 播放中 / 取流中 / 忙四态。
+ *
+ * 类名必须互斥：同为普通工具类时，UnoCSS 按自己的规则顺序输出，
+ * 不保证写在后面的类能覆盖前面的。所以底色、透明度、位移都只在命中的那一支里出现。
+ */
+function playClass(item: Playlist): string {
+  const active = props.activeId === item.id;
+  if (active && props.buffering) return "bg-accent opacity-100 translate-y-0 pointer-events-none";
+  if (props.loadingId === item.id) {
+    return `${active ? "bg-accent" : "bg-scrim"} opacity-50 pointer-events-none`;
+  }
+  if (active) return "bg-accent opacity-100 translate-y-0";
+  return "bg-scrim opacity-0 translate-y-0.5 hover:bg-scrim-strong";
+}
 </script>
 
 <template>
-  <div v-if="!items.length" class="empty">{{ emptyText ?? "还没有歌单" }}</div>
-  <div v-else class="grid">
-    <button v-for="item in items" :key="item.id" class="card" @click="emit('select', item)">
-      <span class="art">
-        <img v-if="item.coverUrl" class="cover" :src="item.coverUrl" alt="" loading="lazy" />
-        <span v-else class="cover" />
+  <div v-if="!items.length" class="py-6 text-sm text-faint">{{ emptyText ?? "还没有歌单" }}</div>
+  <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-3.5 gap-y-4">
+    <button
+      v-for="item in items"
+      :key="item.id"
+      class="group flex min-w-0 flex-col gap-1.5 text-left"
+      @click="emit('select', item)"
+    >
+      <span class="relative block">
+        <img
+          v-if="item.coverUrl"
+          class="block aspect-square w-full rounded-md bg-surface object-cover transition-opacity duration-150 group-hover:opacity-80"
+          :src="item.coverUrl"
+          alt=""
+          loading="lazy"
+        />
+        <span
+          v-else
+          class="block aspect-square w-full rounded-md bg-surface transition-opacity duration-150 group-hover:opacity-80"
+        />
         <!-- 卡片本身进详情，播放键单独浮在封面右下角，点它不跳页。 -->
         <span
           v-if="playable"
-          class="play"
-          :class="{
-            on: activeId === item.id,
-            busy: loadingId === item.id,
-            loading: activeId === item.id && buffering,
-          }"
+          class="absolute right-2 bottom-2 flex h-7 w-7 items-center justify-center rounded-full text-on-media transition-[opacity,transform,background-color] duration-150 group-hover:translate-y-0 group-hover:opacity-100 focus-visible:translate-y-0 focus-visible:opacity-100"
+          :class="playClass(item)"
           role="button"
           tabindex="0"
           :title="
@@ -54,107 +80,11 @@ const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playli
           @keydown.enter.stop.prevent="emit('play', item)"
           @keydown.space.stop.prevent="emit('play', item)"
         >
-          <span v-if="activeId === item.id && buffering" class="play-loading">
-            <i /><i /><i />
-          </span>
+          <span v-if="activeId === item.id && buffering" class="play-loading h-3"><i /><i /><i /></span>
           <Icon v-else :name="activeId === item.id && playing ? 'pause' : 'play'" :size="14" />
         </span>
       </span>
-      <span class="title ellipsis">{{ item.title }}</span>
+      <span class="text-sm ellipsis">{{ item.title }}</span>
     </button>
   </div>
 </template>
-
-<style scoped>
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-  gap: 16px 14px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  min-width: 0;
-}
-
-.art {
-  position: relative;
-  display: block;
-}
-
-.cover {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  object-fit: cover;
-  transition: opacity 0.15s ease;
-}
-
-.card:hover .cover {
-  opacity: 0.82;
-}
-
-.play {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  color: #fff;
-  background: rgba(20, 18, 14, 0.62);
-  opacity: 0;
-  transform: translateY(2px);
-  transition: opacity 0.13s ease, transform 0.13s ease, background 0.13s ease;
-}
-
-/* hover 才出现，但「正在播 / 已暂停」的卡片常驻，用户一眼能认出是哪个列表。 */
-.card:hover .play,
-.play.on,
-.play:focus-visible {
-  opacity: 1;
-  transform: none;
-}
-
-.play:hover {
-  background: rgba(20, 18, 14, 0.82);
-}
-
-.play.on {
-  background: var(--accent);
-}
-
-.play.busy {
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-/* 取流中：和「正在播放」一样常驻，显示音条 */
-.play.loading {
-  opacity: 1;
-  transform: none;
-  pointer-events: none;
-}
-
-.play .play-loading {
-  height: 12px;
-}
-
-.title {
-  font-size: 12px;
-}
-
-.empty {
-  padding: 24px 0;
-  font-size: 12px;
-  color: var(--faint);
-}
-</style>

@@ -23,21 +23,31 @@ const cells = computed(() =>
 </script>
 
 <template>
-  <header class="detail">
-    <span v-if="covers?.length" class="art">
+  <header class="mb-3 flex items-center gap-4 px-0.5 pt-0.5 pb-5.5">
+    <span
+      v-if="covers?.length"
+      class="grid h-24 w-24 flex-none grid-cols-2 grid-rows-2 gap-px overflow-hidden rounded-md bg-line"
+    >
       <i
         v-for="(cover, at) in cells"
         :key="at"
-        class="cell"
+        class="bg-surface bg-center bg-cover"
         :style="cover ? { backgroundImage: `url(${cover})` } : undefined"
       />
     </span>
-    <img v-else-if="coverUrl" class="cover" :src="coverUrl" alt="" />
-    <span v-else class="cover" />
-    <div class="meta">
-      <h2 class="ellipsis">{{ title }}</h2>
-      <p v-if="subtitle" class="sub">{{ subtitle }}</p>
-      <p v-if="meta" class="count">{{ meta }}</p>
+    <img
+      v-else-if="coverUrl"
+      class="h-24 w-24 flex-none rounded-md bg-surface object-cover"
+      :src="coverUrl"
+      alt=""
+    />
+    <span v-else class="h-24 w-24 flex-none rounded-md bg-surface" />
+    <div class="min-w-0 flex-1">
+      <h2 class="text-lg font-medium ellipsis">{{ title }}</h2>
+      <p v-if="subtitle" class="mt-1 text-sm leading-[1.6] text-muted [overflow-wrap:anywhere]">
+        {{ subtitle }}
+      </p>
+      <p v-if="meta" class="mt-0.5 text-xs text-faint">{{ meta }}</p>
     </div>
     <button v-if="playable" class="btn-primary" :disabled="loading" @click="emit('playAll')">
       <span v-if="loading" class="play-loading"><i /><i /><i /></span>
@@ -46,67 +56,3 @@ const cells = computed(() =>
     </button>
   </header>
 </template>
-
-<style scoped>
-.detail {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 2px 2px 22px;
-  margin-bottom: 12px;
-}
-
-.cover {
-  width: 96px;
-  height: 96px;
-  flex: none;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  object-fit: cover;
-}
-
-/* 合集用四宫格：和发现页 hero 上那块拼贴同一套视觉，只是放大到 96。 */
-.art {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 1px;
-  flex: none;
-  width: 96px;
-  height: 96px;
-  border-radius: var(--r-md);
-  overflow: hidden;
-  background: var(--line-strong);
-}
-
-.cell {
-  background-color: var(--surface);
-  background-position: center;
-  background-size: cover;
-}
-
-.meta {
-  min-width: 0;
-  flex: 1;
-}
-
-.meta h2 {
-  font-size: 18px;
-  font-weight: 500;
-}
-
-.sub {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-  /* 简介 / 艺人行往往比一行长：让它自然折行，不再单行省略号截断。 */
-  overflow-wrap: anywhere;
-}
-
-.count {
-  margin-top: 2px;
-  font-size: 11px;
-  color: var(--faint);
-}
-</style>

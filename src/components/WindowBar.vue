@@ -10,28 +10,11 @@ import WindowControls from "./WindowControls.vue";
 </script>
 
 <template>
-  <div class="winbar" data-tauri-drag-region>
-    <div class="drag" data-tauri-drag-region />
+  <div
+    class="absolute inset-x-0 top-0 z-[2] flex h-[var(--titlebar-h)] items-stretch justify-end"
+    data-tauri-drag-region
+  >
+    <div class="h-full flex-1" data-tauri-drag-region />
     <WindowControls />
   </div>
 </template>
-
-<style scoped>
-/* 位置对齐主界面标题栏，窗口按钮落点前后一致 */
-.winbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--titlebar-h);
-  display: flex;
-  align-items: stretch;
-  justify-content: flex-end;
-  z-index: 2;
-}
-
-.drag {
-  flex: 1;
-  height: 100%;
-}
-</style>

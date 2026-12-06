@@ -12,40 +12,27 @@ const { maximized, minimize, toggleMaximize, close } = useWindowControls();
 </script>
 
 <template>
-  <div class="win-controls">
-    <button class="ctl" title="最小化" @click="minimize">
+  <div class="flex flex-none items-center gap-0.5 pr-3">
+    <button
+      class="flex h-[34px] w-[34px] items-center justify-center rounded-sm text-muted hover:text-accent"
+      title="最小化"
+      @click="minimize"
+    >
       <Icon name="win-min" :size="20" />
     </button>
-    <button class="ctl" :title="maximized ? '还原' : '最大化'" @click="toggleMaximize">
+    <button
+      class="flex h-[34px] w-[34px] items-center justify-center rounded-sm text-muted hover:text-accent"
+      :title="maximized ? '还原' : '最大化'"
+      @click="toggleMaximize"
+    >
       <Icon :name="maximized ? 'win-restore' : 'win-max'" :size="20" />
     </button>
-    <button class="ctl" title="关闭" @click="close">
+    <button
+      class="flex h-[34px] w-[34px] items-center justify-center rounded-sm text-muted hover:text-accent"
+      title="关闭"
+      @click="close"
+    >
       <Icon name="close" :size="20" />
     </button>
   </div>
 </template>
-
-<style scoped>
-.win-controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  padding-right: 12px;
-}
-
-.ctl {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-}
-
-/* hover 不铺底色，只把图标染成当前强调色；图标是 currentColor，跟着 color 走。 */
-.ctl:hover {
-  color: var(--accent);
-}
-</style>

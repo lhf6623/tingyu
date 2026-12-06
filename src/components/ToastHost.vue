@@ -6,38 +6,16 @@ const { toasts } = useToast();
 </script>
 
 <template>
-  <div class="toasts">
-    <div v-for="item in toasts" :key="item.id" class="toast" :class="{ bad: item.bad }">
+  <div
+    class="pointer-events-none fixed bottom-[calc(var(--player-h)+16px)] left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2"
+  >
+    <div
+      v-for="item in toasts"
+      :key="item.id"
+      class="max-w-[60vw] rounded-md bg-panel px-3.5 py-1.5 text-sm shadow-pop"
+      :class="item.bad ? 'text-danger' : 'text-muted'"
+    >
       {{ item.text }}
     </div>
   </div>
 </template>
-
-<style scoped>
-.toasts {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--player-h) + 16px);
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: center;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.toast {
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-  border-radius: var(--r-md);
-  padding: 6px 14px;
-  max-width: 60vw;
-}
-
-.toast.bad {
-  color: var(--danger);
-}
-</style>
