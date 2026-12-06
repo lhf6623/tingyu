@@ -149,6 +149,23 @@ const activeIndex = computed(() => {
   return found;
 });
 
+/**
+ * 歌词行有四种视觉状态：普通 / 当前 / 署名（无时间戳）/ 署名为当前。
+ * 工具类按状态互斥给，避免和后写的 hover/active 互相覆盖。
+ */
+function lineClass(line: { timeMs: number | null }, active: boolean): string {
+  const meta = line.timeMs === null;
+  const layout = meta ? "py-1 text-base" : "py-3 text-xl";
+  const state = meta
+    ? active
+      ? "font-normal text-muted"
+      : "text-faint"
+    : active
+      ? "font-semibold text-ink"
+      : "text-muted hover:text-ink";
+  return `${layout} text-center leading-[1.75] transition-colors ${state}${meta ? "" : " cursor-pointer"}`;
+}
+
 /** 把当前句滚到垂直居中；打开时直接定位，播放中跟随时用平滑滚动。 */
 async function scrollToActive(smooth: boolean) {
   const index = activeIndex.value;
@@ -237,9 +254,12 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
       <div class="room-light" aria-hidden="true" />
       <div class="room-shade" aria-hidden="true" />
 
-      <header class="top" data-tauri-drag-region>
+      <header
+        class="top absolute inset-x-0 top-0 z-[3] flex h-[var(--titlebar-h)] items-center px-[clamp(12px,2vw,24px)]"
+        data-tauri-drag-region
+      >
         <button
-          class="collapse"
+          class="flex h-[26px] items-center gap-1 rounded-sm pl-1.5 pr-[9px] text-sm text-ink transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(255,255,255,.7)]"
           title="收起歌词"
           aria-label="收起歌词"
           @click="player.closeLyrics()"
@@ -247,60 +267,94 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
           <Icon name="down" :size="16" />
           收起
         </button>
-        <div class="spacer" data-tauri-drag-region />
+        <div class="flex-1 self-stretch" data-tauri-drag-region />
         <WindowControls />
       </header>
 
       <!-- 封面不再放在色板里，直接浮在房间中 -->
-      <aside class="cover-col">
-        <div class="cover-wrap">
-          <img v-if="current?.coverUrl" class="cover" :src="current.coverUrl" alt="" />
-          <span v-else class="cover" />
+      <aside class="cover-col relative z-[1] col-start-1 row-start-1 flex min-h-0 flex-col justify-center gap-6">
+        <div class="relative aspect-square w-full max-w-[300px] flex-none">
+          <img
+            v-if="current?.coverUrl"
+            class="block h-full w-full rounded-xl bg-[rgba(255,255,255,.08)] object-cover shadow-[0_34px_70px_rgba(0,0,0,.4),inset_0_0_0_1px_rgba(255,255,255,.16),0_0_80px_rgba(255,255,255,.08)]"
+            :src="current.coverUrl"
+            alt=""
+          />
+          <span
+            v-else
+            class="block h-full w-full rounded-xl bg-[rgba(255,255,255,.08)] shadow-[0_34px_70px_rgba(0,0,0,.4),inset_0_0_0_1px_rgba(255,255,255,.16),0_0_80px_rgba(255,255,255,.08)]"
+          />
         </div>
 
-        <div v-if="current" class="meta-text">
-          <h1 class="title">{{ current.title }}</h1>
-          <p class="artists">{{ artistText(current) || "未知艺人" }}</p>
-          <p v-if="current.album" class="album">{{ current.album.title }}</p>
+        <div v-if="current" class="px-0.5 text-ink">
+          <h1
+            class="text-hero font-medium leading-[1.3] tracking-[0.01em] [word-break:break-word] [text-wrap:balance]"
+          >
+            {{ current.title }}
+          </h1>
+          <p class="mt-2 text-base text-muted">{{ artistText(current) || "未知艺人" }}</p>
+          <p v-if="current.album" class="mt-1 text-sm text-faint [word-break:break-word]">
+            {{ current.album.title }}
+          </p>
         </div>
       </aside>
 
       <!-- 歌词直接写在房间的墙上，没有第二块底色 -->
-      <section class="lyric-side">
-        <div class="lyrics-stage">
-          <div class="spotlight" aria-hidden="true" />
+      <section class="lyric-side relative z-[1] col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col">
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <div
+            class="pointer-events-none absolute left-1/2 top-1/2 h-[min(260px,46%)] w-[min(680px,100%)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_50%_50%_at_50%_50%,rgba(255,255,255,.1)_0%,transparent_70%)]"
+            aria-hidden="true"
+          />
 
-          <div v-if="!current" class="empty">还没有播放中的歌曲</div>
+          <div
+            v-if="!current"
+            class="flex flex-1 items-center justify-center text-center text-base text-faint"
+          >
+            还没有播放中的歌曲
+          </div>
           <template v-else>
-            <div v-if="state.lyricsLoading" class="hint">正在获取歌词…</div>
-            <div v-else-if="!state.lyrics" class="hint">这首歌没有可用歌词</div>
+            <div
+              v-if="state.lyricsLoading"
+              class="flex flex-1 items-center justify-center text-center text-base text-faint"
+            >
+              正在获取歌词…
+            </div>
+            <div
+              v-else-if="!state.lyrics"
+              class="flex flex-1 items-center justify-center text-center text-base text-faint"
+            >
+              这首歌没有可用歌词
+            </div>
             <div
               v-else
               ref="scroller"
-              class="lines noscroll"
+              class="lines noscroll relative z-[1] mx-auto w-full max-w-[640px] flex-1 overflow-y-auto"
               :style="{ paddingTop: pad + 'px', paddingBottom: pad + 'px' }"
             >
               <p
                 v-for="(line, index) in visibleLines"
                 :key="index"
                 :ref="(el) => setLineRef(el as Element | null, index)"
-                class="line"
-                :class="{
-                  active: index === activeIndex,
-                  tappable: line.timeMs !== null,
-                  meta: line.timeMs === null,
-                }"
+                :class="lineClass(line, index === activeIndex)"
                 @click="jump(line.timeMs)"
               >
-                <span class="text">{{ line.text }}</span>
-                <span v-if="line.translation" class="translation">{{ line.translation }}</span>
+                <span class="block">{{ line.text }}</span>
+                <span
+                  v-if="line.translation"
+                  class="mt-[5px] block text-base font-normal"
+                  :class="index === activeIndex ? 'text-[rgba(255,255,255,.62)]' : 'text-faint'"
+                >{{ line.translation }}</span>
               </p>
             </div>
           </template>
         </div>
       </section>
 
-      <div v-if="current" class="transport-wrap">
+      <div
+        v-if="current"
+        class="transport-wrap relative z-[1] col-span-full row-start-2 mx-auto w-full max-w-[760px] px-0 pt-2.5 pb-[26px]"
+      >
         <LyricsControls />
       </div>
     </div>
@@ -411,13 +465,6 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 
 /* ---- 顶部：同一片颜色上的白色按钮 ---- */
 .top {
-  position: absolute;
-  inset: 0 0 auto 0;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  height: var(--titlebar-h);
-  padding: 0 clamp(12px, 2vw, 24px);
   transition:
     transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
     opacity 0.2s ease;
@@ -431,202 +478,8 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   pointer-events: none;
 }
 
-.collapse {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 26px;
-  font-size: var(--fs-sm);
-  color: var(--text);
-  padding: 0 9px 0 6px;
-  border-radius: var(--r-sm);
-  transition:
-    color 0.13s ease,
-    background 0.13s ease;
-}
-
-.collapse:hover {
-  background: var(--surface);
-}
-
-.collapse:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.7);
-  outline-offset: 2px;
-}
-
-.spacer {
-  flex: 1;
-  align-self: stretch;
-}
-
-/* ---- 左：浮在房间里的封面与曲目信息 ---- */
-.cover-col {
-  position: relative;
-  z-index: 1;
-  grid-column: 1;
-  grid-row: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 24px;
-}
-
-.cover-wrap {
-  position: relative;
-  width: 100%;
-  max-width: 300px;
-  aspect-ratio: 1;
-  flex: none;
-}
-
-.cover {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: var(--r-xl);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 34px 70px rgba(0, 0, 0, 0.4),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    0 0 80px rgba(255, 255, 255, 0.08);
-}
-
-.meta-text {
-  color: var(--text);
-  padding: 0 2px;
-}
-
-.title {
-  font-size: var(--fs-hero);
-  font-weight: 500;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  word-break: break-word;
-  text-wrap: balance;
-}
-
-.artists {
-  margin-top: 8px;
-  font-size: var(--fs-base);
-  color: var(--muted);
-}
-
-.album {
-  margin-top: 4px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-  word-break: break-word;
-}
-
-/* ---- 右：直接写在房间里的歌词与阅读灯 ---- */
-.lyric-side {
-  position: relative;
-  z-index: 1;
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.lyrics-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 当前句的阅读灯：固定在歌词区中线，歌词在它上面滚过。 */
-.spotlight {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(680px, 100%);
-  height: min(260px, 46%);
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.lines {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  width: 100%;
-  max-width: 640px;
-  margin: 0 auto;
-  overflow-y: auto;
-  scrollbar-width: none;
-  /* 上下边缘淡出，滚动时不会看见文字被切断。 */
-  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
-}
-
-.line {
-  padding: 12px 0;
-  font-size: var(--fs-xl);
-  line-height: 1.75;
-  color: var(--muted);
-  text-align: center;
-  transition: color 0.25s ease;
-}
-
-.line.tappable {
-  cursor: pointer;
-}
-
-.line:hover {
-  color: var(--text);
-}
-
-.line.active {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* 词曲编曲这类署名没有时间戳，压小一档，不和歌词抢注意力。 */
-.line.meta {
-  padding: 4px 0;
-  font-size: var(--fs-base);
-  color: var(--faint);
-}
-
-.line.meta.active {
-  color: var(--muted);
-  font-weight: 400;
-}
-
-.text {
-  display: block;
-}
-
-.translation {
-  display: block;
-  margin-top: 5px;
-  font-size: var(--fs-base);
-  font-weight: 400;
-  color: var(--faint);
-}
-
-.line.active .translation {
-  color: rgba(255, 255, 255, 0.62);
-}
-
 /* ---- 底部：跨整页的白色控制带，成为房间的地面 ---- */
 .transport-wrap {
-  position: relative;
-  z-index: 1;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 10px 0 26px;
   transition:
     transform 0.28s cubic-bezier(0.32, 0.72, 0, 1),
     opacity 0.2s ease;
@@ -640,23 +493,11 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   pointer-events: none;
 }
 
-.hint {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--fs-base);
-  color: var(--faint);
-  text-align: center;
-}
-
-.empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--fs-base);
-  color: var(--faint);
+.lines {
+  scrollbar-width: none;
+  /* 上下边缘淡出，滚动时不会看见文字被切断。 */
+  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
 }
 </style>
 
