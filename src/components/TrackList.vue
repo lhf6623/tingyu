@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
+import TrackCover from "./TrackCover.vue";
 import { formatDuration, type Artist, type Track } from "../api";
 import { useDismiss } from "../composables/useDismiss";
 import { useFavoriteToggle } from "../composables/useFavoriteToggle";
@@ -141,19 +142,6 @@ function subClass(track: Track): string {
   return isCurrent(track) ? "text-muted" : "text-faint";
 }
 
-/** 播放中的封面留一层薄暗；hover 或当前曲目暂停时压满。 */
-function veilClass(track: Track): string {
-  if (isLoading(track)) return "opacity-100";
-  if (isPlaying(track)) return "opacity-35 group-hover:opacity-100";
-  if (isCurrent(track)) return "opacity-100";
-  return "opacity-0 group-hover:opacity-100";
-}
-
-function playClass(track: Track): string {
-  if (isCurrent(track)) return state.playing ? "opacity-0" : "opacity-100";
-  return "opacity-0 group-hover:opacity-100";
-}
-
 function favClass(track: Track): string {
   const favorite = library.isFavorite(track);
   const color = favorite ? "text-accent" : "text-faint";
@@ -194,48 +182,12 @@ function favClass(track: Track): string {
         @click.stop="onCoverClick(track, index)"
         @dblclick.stop
       >
-        <img
-          v-if="track.coverUrl"
-          class="track-cover bg-surface"
-          :src="track.coverUrl"
-          alt=""
-          loading="lazy"
+        <TrackCover
+          :cover-url="track.coverUrl"
+          :current="isCurrent(track)"
+          :playing="isPlaying(track)"
+          :loading="isLoading(track)"
         />
-        <span
-          v-else
-          class="track-cover-placeholder"
-        >
-          <Icon name="note" :size="15" />
-        </span>
-        <span
-          class="pointer-events-none absolute inset-0 bg-veil transition-opacity duration-150"
-          :class="veilClass(track)"
-        />
-        <span v-if="isLoading(track)" class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media">
-          <span class="play-loading h-3"><i /><i /><i /></span>
-        </span>
-        <span
-          v-else-if="isPlaying(track)"
-          class="absolute inset-0 flex items-end justify-center gap-0.5 pb-2 group-hover:opacity-0"
-        >
-          <i class="eq-bar h-3 bg-on-media" />
-          <i class="eq-bar h-2 bg-on-media" style="animation-delay: -0.55s" />
-          <i class="eq-bar h-[10px] bg-on-media" style="animation-delay: -0.28s" />
-        </span>
-        <template v-if="!isLoading(track)">
-          <span
-            class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media"
-            :class="playClass(track)"
-          >
-            <Icon name="play" :size="16" />
-          </span>
-          <span
-            v-if="isPlaying(track)"
-            class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media opacity-0 group-hover:opacity-100"
-          >
-            <Icon name="pause" :size="16" />
-          </span>
-        </template>
       </button>
       <span class="track-meta">
         <span class="text-base ellipsis" :class="titleClass(track)">{{ track.title }}</span>

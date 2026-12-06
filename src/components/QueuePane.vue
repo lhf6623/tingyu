@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import Icon from "./Icon.vue";
+import TrackCover from "./TrackCover.vue";
 import { artistText, type Track } from "../api";
 import { useDismiss } from "../composables/useDismiss";
 import { useFavoriteToggle } from "../composables/useFavoriteToggle";
@@ -50,17 +51,6 @@ function subClass(index: number): string {
   return isCurrent(index) ? "text-muted" : "text-faint";
 }
 
-/** 非当前曲目 hover 才出播放；当前曲目暂停时播放键常驻。 */
-function playClass(index: number): string {
-  if (isCurrent(index)) return state.playing ? "opacity-0" : "opacity-100";
-  return "opacity-0 group-hover:opacity-100";
-}
-
-/** 只有播放键和均衡器都让位时，hover 才换成暂停。 */
-function pauseClass(index: number): string {
-  return isPlaying(index) ? "opacity-0 group-hover:opacity-100" : "opacity-0";
-}
-
 function favClass(track: Track): string {
   const favorite = library.isFavorite(track);
   const color = favorite ? "text-accent" : "text-muted";
@@ -107,40 +97,11 @@ function favClass(track: Track): string {
             :title="isCurrent(index) ? (state.playing ? '暂停' : '继续播放') : '播放'"
             @click="onPlayClick(index)"
           >
-            <img
-              v-if="track.coverUrl"
-              class="track-cover"
-              :src="track.coverUrl"
-              alt=""
-              loading="lazy"
+            <TrackCover
+              :cover-url="track.coverUrl"
+              :current="isCurrent(index)"
+              :playing="isPlaying(index)"
             />
-            <span
-              v-else
-              class="track-cover-placeholder"
-            >
-              <Icon name="note" :size="15" />
-            </span>
-            <span
-              v-if="isPlaying(index)"
-              class="absolute inset-0 z-[1] flex items-end justify-center gap-0.5 bg-veil pb-2 group-hover:opacity-0"
-            >
-              <i class="eq-bar h-full bg-on-media" />
-              <i class="eq-bar h-[65%] bg-on-media" style="animation-delay: -0.55s" />
-              <i class="eq-bar h-[82%] bg-on-media" style="animation-delay: -0.28s" />
-            </span>
-            <span
-              class="absolute inset-0 z-[2] flex items-center justify-center bg-veil text-on-media"
-              :class="playClass(index)"
-            >
-              <Icon name="play" :size="16" />
-            </span>
-            <span
-              v-if="isPlaying(index)"
-              class="absolute inset-0 z-[2] flex items-center justify-center bg-veil text-on-media"
-              :class="pauseClass(index)"
-            >
-              <Icon name="pause" :size="16" />
-            </span>
           </button>
           <span class="track-meta">
             <span class="text-sm ellipsis" :class="titleClass(index)">{{ track.title }}</span>
