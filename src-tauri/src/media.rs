@@ -39,8 +39,8 @@ pub struct NowPlaying {
     pub queue_count: Option<u64>,
     #[serde(default)]
     pub queue_index: Option<u64>,
-    /// 封面地址。交给系统按 URL 自己加载（`initWithContentsOfURL:`），
-    /// 这是 WebKit 走的路径，比我们传解码后的图片对象可靠。
+    /// 封面地址。由 media.rs 在后台下载、主线程解码后包成 MPMediaItemArtwork；
+    /// 系统只认图片对象，不会再按 URL 自己加载。
     #[serde(default)]
     pub cover_url: Option<String>,
 }
@@ -80,16 +80,19 @@ pub(crate) fn clear_info(app: &tauri::AppHandle) {
 #[cfg(target_os = "macos")]
 mod imp {
     use std::cell::RefCell;
-    use std::collections::HashMap;
-    use std::sync::Mutex;
+    use std::collections::{HashMap, HashSet};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Duration;
 
     use block2::RcBlock;
     use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2_foundation::{NSNumber, NSString};
+    use objc2_foundation::{NSData, NSNumber, NSString};
     use serde_json::json;
     use tauri::{AppHandle, Emitter};
+
+    use crate::parse::is_safe_resource_url;
 
     use super::{NowPlaying, MEDIA_COMMAND_EVENT};
 
@@ -102,13 +105,33 @@ mod imp {
     thread_local! {
         static TOKENS: RefCell<Vec<Retained<AnyObject>>> = const { RefCell::new(Vec::new()) };
         /// 按 URL 缓存已构建的 MPMediaItemArtwork。播放 / 暂停 / seek 都会重设
-        /// nowPlayingInfo，每次再同步下载一遍封面会卡主线程。
+        /// nowPlayingInfo，命中缓存就不用再解码一次。
         static ARTWORK_CACHE: RefCell<HashMap<String, Retained<AnyObject>>> =
             RefCell::new(HashMap::new());
     }
 
     /// 最近一次推给系统的曲目，进度更新时在它的基础上改 elapsed。
     static LAST: Mutex<Option<NowPlaying>> = Mutex::new(None);
+    /// 正在后台下载的封面 URL，用来去重：同一张图只拉一次。
+    static ARTWORK_INFLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    /// 封面下载专用客户端。超时压到 5 秒：封面只是装饰，不能拖住任何东西。
+    static ARTWORK_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+    fn inflight() -> &'static Mutex<HashSet<String>> {
+        ARTWORK_INFLIGHT.get_or_init(|| Mutex::new(HashSet::new()))
+    }
+
+    fn artwork_client() -> &'static reqwest::Client {
+        ARTWORK_CLIENT.get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(5))
+                // 和封面取色一样不跟随重定向：白名单只覆盖首跳地址。
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new())
+        })
+    }
 
     pub fn install(app: AppHandle) {
         let _ = app.clone().run_on_main_thread(move || unsafe { register(app) });
@@ -118,7 +141,9 @@ mod imp {
         if let Ok(mut guard) = LAST.lock() {
             *guard = Some(info.clone());
         }
-        let _ = app.run_on_main_thread(move || unsafe { set_info(&info) });
+        let main = app.clone();
+        // 换歌才允许发起封面下载；暂停 / seek 只读缓存，避免坏图被反复重拉。
+        let _ = app.run_on_main_thread(move || unsafe { set_info(&main, &info, true) });
     }
 
     pub fn apply_position(app: &AppHandle, position: f64, playing: bool) {
@@ -128,9 +153,10 @@ mod imp {
                 info.playing = playing;
             }
         }
-        let _ = app.run_on_main_thread(|| unsafe {
+        let main = app.clone();
+        let _ = app.run_on_main_thread(move || unsafe {
             if let Some(info) = LAST.lock().ok().and_then(|guard| guard.clone()) {
-                set_info(&info);
+                set_info(&main, &info, false);
             }
         });
     }
@@ -229,7 +255,7 @@ mod imp {
     /// 系统不认识的键，封面对象做得再对也不会显示。
     const K_ARTWORK: &str = "artwork";
 
-    unsafe fn set_info(info: &NowPlaying) {
+    unsafe fn set_info(app: &AppHandle, info: &NowPlaying, allow_fetch: bool) {
         let Some(dict_cls) = AnyClass::get(c"NSMutableDictionary") else {
             return;
         };
@@ -266,17 +292,22 @@ mod imp {
         if let Some(index) = info.queue_index {
             put_number(dict, K_QUEUE_INDEX, index as f64);
         }
-        if let Some(url) = info.cover_url.as_deref() {
-            if let Some(artwork) = artwork_from_url(url) {
-                let key = NSString::from_str(K_ARTWORK);
-                let _: () = msg_send![dict, setObject: &*artwork, forKey: &*key];
-                eprintln!("[media] 封面已写入 nowPlayingInfo（键 {K_ARTWORK}）");
+        // 封面只查内存缓存：未命中就后台拉、本次先清掉旧图。
+        // 主线程绝不碰网络——以前这里同步下载，把暂停/切歌/事件派发全堵在一条队列上。
+        let key = NSString::from_str(K_ARTWORK);
+        match info.cover_url.as_deref() {
+            Some(url) => match artwork_from_url(app, url, allow_fetch) {
+                Some(artwork) => {
+                    let _: () = msg_send![dict, setObject: &*artwork, forKey: &*key];
+                }
+                None => {
+                    // 复制了系统旧字典，不清掉就会一直显示上一首的封面。
+                    let _: () = msg_send![dict, removeObjectForKey: &*key];
+                }
+            },
+            None => {
+                let _: () = msg_send![dict, removeObjectForKey: &*key];
             }
-        } else {
-            // 上面复制了系统的旧字典：本次没有封面时必须显式删掉，
-            // 否则换到无封面的曲目会继续显示上一首的图。
-            let key = NSString::from_str(K_ARTWORK);
-            let _: () = msg_send![dict, removeObjectForKey: &*key];
         }
 
         let _: () = msg_send![center, setNowPlayingInfo: dict];
@@ -285,36 +316,114 @@ mod imp {
         let _: () = msg_send![center, setPlaybackState: state];
     }
 
-    /// 让 `NSImage` 自己按 URL 加载封面，再包成 `MPMediaItemArtwork`。
+    /// 取封面：只查主线程缓存；未命中且允许取图时发起一次后台下载，立刻返回。
     ///
-    /// 走 URL 而不是「我们下载 + initWithData:」：图片的解码与格式细节交给 AppKit，
-    /// 系统那边也是它认得的表示。这一步是同步下载且跑在主线程，所以上面按 URL 做了缓存。
-    unsafe fn artwork_from_url(url: &str) -> Option<Retained<AnyObject>> {
+    /// 旧实现在这里用 `NSImage initWithContentsOfURL:` 同步下载，而它跑在主线程：
+    /// 换歌时主线程被网络请求占住，所有同步 command 与事件派发只能排队。
+    /// 现在下载在 tokio 后台，解码虽然仍在主线程，但只读内存字节，不再有 I/O。
+    unsafe fn artwork_from_url(
+        app: &AppHandle,
+        url: &str,
+        allow_fetch: bool,
+    ) -> Option<Retained<AnyObject>> {
         if let Some(cached) = ARTWORK_CACHE.with(|cache| cache.borrow().get(url).cloned()) {
             return Some(cached);
         }
-        eprintln!("[media] 封面开始加载：{url}");
-        let url_cls = AnyClass::get(c"NSURL")?;
-        let text = NSString::from_str(url);
-        let ns_url: *mut AnyObject = msg_send![url_cls, URLWithString: &*text];
-        if ns_url.is_null() {
-            eprintln!("[media] 封面 URL 无效，NSURL 创建失败");
+        if allow_fetch {
+            prefetch_artwork(app, url);
+        }
+        None
+    }
+
+    /// 后台拉封面；完成后回到主线程解码并按 URL 缓存。
+    ///
+    /// 解码结果对「已经不是当前那一首」的 URL 也保留：用户来回切歌时可以直接命中。
+    /// 只有仍是当前曲目时才额外重写一次 nowPlayingInfo。
+    fn prefetch_artwork(app: &AppHandle, url: &str) {
+        if !is_safe_resource_url(url) {
+            return;
+        }
+        {
+            let Ok(mut guard) = inflight().lock() else {
+                return;
+            };
+            if !guard.insert(url.to_string()) {
+                return;
+            }
+        }
+        eprintln!("[media] 封面后台加载：{url}");
+        let app = app.clone();
+        let url = url.to_string();
+        tauri::async_runtime::spawn(async move {
+            let Some(bytes) = fetch_artwork_bytes(&url).await else {
+                if let Ok(mut guard) = inflight().lock() {
+                    guard.remove(&url);
+                }
+                eprintln!("[media] 封面后台加载失败：{url}");
+                return;
+            };
+            let main_app = app.clone();
+            let current_url = url.clone();
+            let dispatched = app.run_on_main_thread(move || unsafe {
+                let artwork = artwork_from_bytes(&current_url, &bytes);
+                if let Ok(mut guard) = inflight().lock() {
+                    guard.remove(&current_url);
+                }
+                if artwork.is_none() {
+                    return;
+                }
+                let still_current = LAST
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.as_ref().and_then(|info| info.cover_url.clone()))
+                    .is_some_and(|current| current == current_url);
+                if !still_current {
+                    return;
+                }
+                if let Some(info) = LAST.lock().ok().and_then(|guard| guard.clone()) {
+                    set_info(&main_app, &info, false);
+                }
+            });
+            if dispatched.is_err() {
+                // 主线程不可用（应用退出中）：清掉在途标记，别留下永远 retry 不了的状态。
+                if let Ok(mut guard) = inflight().lock() {
+                    guard.remove(&url);
+                }
+            }
+        });
+    }
+
+    async fn fetch_artwork_bytes(url: &str) -> Option<Vec<u8>> {
+        const MAX_BYTES: usize = 12 * 1024 * 1024;
+        let response = artwork_client()
+            .get(url)
+            .header("accept", "image/*")
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
             return None;
         }
+        if response
+            .content_length()
+            .is_some_and(|len| len as usize > MAX_BYTES)
+        {
+            return None;
+        }
+        let bytes = response.bytes().await.ok()?;
+        (bytes.len() <= MAX_BYTES).then(|| bytes.to_vec())
+    }
+
+    /// 主线程：内存字节 → NSImage → MPMediaItemArtwork，并按 URL 缓存。
+    unsafe fn artwork_from_bytes(url: &str, bytes: &[u8]) -> Option<Retained<AnyObject>> {
+        let data = NSData::with_bytes(bytes);
         let image_cls = AnyClass::get(c"NSImage")?;
         let alloc: *mut AnyObject = msg_send![image_cls, alloc];
-        let image: *mut AnyObject = msg_send![alloc, initWithContentsOfURL: ns_url];
-        let image = match Retained::from_raw(image) {
-            Some(image) => image,
-            None => {
-                eprintln!("[media] 封面下载失败：NSImage initWithContentsOfURL 返回 nil（可能是 CDN 防盗链 / 证书 / 超时）");
-                return None;
-            }
-        };
+        let image: *mut AnyObject = msg_send![alloc, initWithData: &*data];
+        let image = Retained::from_raw(image)?;
         let size: objc2_foundation::NSSize = msg_send![&*image, size];
-        eprintln!("[media] 封面加载成功：{}×{}", size.width, size.height);
         if size.width <= 0.0 || size.height <= 0.0 {
-            eprintln!("[media] 封面尺寸为 0，系统不会显示");
+            eprintln!("[media] 封面解码尺寸为 0：{url}");
             return None;
         }
 

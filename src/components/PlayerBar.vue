@@ -138,8 +138,14 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
         <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
           <Icon name="prev" :size="18" />
         </button>
-        <button class="play" :disabled="!current" title="播放 / 暂停" @click="player.toggle()">
-          <Icon :name="state.playing ? 'pause' : 'play'" :size="17" />
+        <button
+          class="play"
+          :disabled="!current"
+          :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
+          @click="player.toggle()"
+        >
+          <span v-if="state.buffering" class="spinner" />
+          <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="17" />
         </button>
         <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
           <Icon name="next" :size="18" />
@@ -367,6 +373,23 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 
 .play:disabled {
   opacity: 0.3;
+}
+
+/* 取流期间转圈：按钮表示「已经在路上」，再点不会触发新的加载。 */
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.25);
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: play-spin 0.8s linear infinite;
+}
+
+@keyframes play-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .volume-box {

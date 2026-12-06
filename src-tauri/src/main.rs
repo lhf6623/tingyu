@@ -212,6 +212,7 @@ fn main() {
             commands::lyrics_cache_size,
             commands::clear_lyrics_cache,
             player::player_load,
+            player::player_interrupt,
             player::player_pause,
             player::player_resume,
             player::player_seek,

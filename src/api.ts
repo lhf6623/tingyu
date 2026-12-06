@@ -206,6 +206,8 @@ export const api = {
     invoke<Playback>("playback", { trackId, quality }),
   /** 主播放链路：8 个命令，全部由 Rust 的 player.rs 执行。 */
   playerLoad: (req: PlayerLoadRequest) => invoke<void>("player_load", { req }),
+  /** 新曲开始取流时立刻调用：让旧曲闭嘴，不等解码器。 */
+  playerInterrupt: (seq: number) => invoke<void>("player_interrupt", { seq }),
   playerPause: (seq: number) => invoke<void>("player_pause", { seq }),
   playerResume: (seq: number) => invoke<void>("player_resume", { seq }),
   playerSeek: (seq: number, seconds: number) => invoke<void>("player_seek", { seq, seconds }),

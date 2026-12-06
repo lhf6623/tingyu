@@ -81,6 +81,13 @@ const REPORT_MIN_SECONDS = 30;
  */
 let loadSeq = 0;
 let hasSource = false;
+/**
+ * 连点切歌只保留最后一次意图：请求在途时新的点击只更新 `pendingIndex`，
+ * 等当前这次结束再取最新那一首。否则每点一次都会发一遍 api.playback、开一条音频流，
+ * 互相抢带宽，越点越慢——这正是「排队累积」的来源之一。
+ */
+let pendingIndex: number | null = null;
+let loading = false;
 
 function snapshot(): PersistedState {
   return {
@@ -254,7 +261,38 @@ async function loadLyrics(track: Track) {
   }
 }
 
-async function loadAndPlay(index: number) {
+/**
+ * 点歌 / 切歌入口：立刻切 UI，请求串行化，在途期间只记最后一次意图。
+ * 注意这里只登记意图，真正的取流在 pumpLoads 里串行执行。
+ */
+function loadAndPlay(index: number) {
+  if (index < 0 || index >= state.queue.length) return;
+  pendingIndex = index;
+  // 立刻把游标推到最新意图：连点时 advance() 要基于最后一次点击，
+  // 否则「快速点 5 次下一首」只会前进一首（都从在途那次重算）。
+  const track = state.queue[index];
+  state.cursor = index;
+  state.position = 0;
+  state.duration = track?.durationSeconds ?? 0;
+  scheduleSave();
+  void pumpLoads();
+}
+
+async function pumpLoads() {
+  if (loading) return;
+  loading = true;
+  try {
+    while (pendingIndex !== null) {
+      const index = pendingIndex;
+      pendingIndex = null;
+      await runLoad(index);
+    }
+  } finally {
+    loading = false;
+  }
+}
+
+async function runLoad(index: number) {
   const track = state.queue[index];
   if (!track) return;
   const seq = ++loadSeq;
@@ -271,22 +309,26 @@ async function loadAndPlay(index: number) {
   reported = false;
   scheduleSave();
   void loadLyrics(track);
+  // 旧曲立刻闭嘴：解码器还要等几百毫秒，不能让上一首继续响着而界面已经换了歌。
+  void api.playerInterrupt(seq).catch(() => undefined);
   try {
     const result = await api.playback(track.id, state.quality);
-    // 请求期间用户可能已经切歌，过期的响应直接丢掉。
-    if (loadSeq !== seq) return;
+    // 取地址期间用户又点了别的：这一首不必再取流，交给下一轮。
+    if (loadSeq !== seq || pendingIndex !== null) return;
     state.actualQuality = result.actualQuality;
     await api.playerLoad({
       seq,
       track,
       url: result.url,
       durationHint: result.durationSeconds ?? track.durationSeconds,
-      queueIndex: state.cursor,
+      queueIndex: index,
       queueCount: state.queue.length,
       volume: state.volume,
     });
+    // 取流期间用户又点了：下一轮会 claim 新序号并打断这次加载。
+    if (loadSeq !== seq || pendingIndex !== null) return;
   } catch (error) {
-    if (loadSeq !== seq) return;
+    if (pendingIndex !== null) return;
     state.buffering = false;
     state.playing = false;
     toast.error(`播放失败：${errorText(error)}`);
@@ -334,7 +376,10 @@ function selectAt(index: number) {
 
 function stopPlayback() {
   const seq = ++loadSeq;
+  // 停播会作废在途的加载：清掉意图，pumpLoads 自然退出。
+  pendingIndex = null;
   hasSource = false;
+  state.buffering = false;
   state.playing = false;
   state.position = 0;
   state.duration = 0;
@@ -447,12 +492,33 @@ function previous() {
 
 function toggle() {
   if (!current.value) return;
+  // 正在取流：已经有一首在路上，再点不该再发一遍取流请求。
+  // 以前这里会退化成又一次 loadAndPlay，于是「以为暂停了、再点一下」变成越点越乱。
+  if (state.buffering) return;
   if (!hasSource) {
-    void loadAndPlay(state.cursor);
+    loadAndPlay(state.cursor);
     return;
   }
   if (state.playing) void api.playerPause(loadSeq).catch(() => undefined);
   else void api.playerResume(loadSeq).catch(() => undefined);
+}
+
+/**
+ * 进度条每 pointermove 都会调 seek：全都发出去的话，音频线程要逐个 try_seek
+ * （每次都可能重连 Range），主线程也要逐个重写 nowPlayingInfo。
+ * 限流到 100ms 一次，尾部再补发一次，拖动结束时落点仍然准确。
+ */
+const SEEK_THROTTLE_MS = 100;
+let lastSeekSent = 0;
+let pendingSeek: number | null = null;
+/** 挂起的那次 seek 属于哪一次加载；晚到时若已换歌就不能再发。 */
+let pendingSeekSeq = 0;
+let seekTimer: number | undefined;
+
+function sendSeek(seconds: number, seq: number) {
+  lastSeekSent = performance.now();
+  pendingSeek = null;
+  void api.playerSeek(seq, seconds).catch(() => undefined);
 }
 
 /** 跳到绝对秒数。控制中心的 seek 带的是秒，UI 进度条传比例，都汇到这里。 */
@@ -465,7 +531,24 @@ function seekSeconds(seconds: number) {
   // 拖动期间产生的进度跳变不能算进收听时长。
   seekingUntil = performance.now() + 500;
   state.position = clamped;
-  void api.playerSeek(loadSeq, clamped).catch(() => undefined);
+  const now = performance.now();
+  const wait = SEEK_THROTTLE_MS - (now - lastSeekSent);
+  if (wait <= 0) {
+    if (seekTimer) {
+      window.clearTimeout(seekTimer);
+      seekTimer = undefined;
+    }
+    sendSeek(clamped, loadSeq);
+    return;
+  }
+  pendingSeek = clamped;
+  pendingSeekSeq = loadSeq;
+  if (!seekTimer) {
+    seekTimer = window.setTimeout(() => {
+      seekTimer = undefined;
+      if (pendingSeek !== null && pendingSeekSeq === loadSeq) sendSeek(pendingSeek, pendingSeekSeq);
+    }, wait);
+  }
 }
 
 function seek(ratio: number) {

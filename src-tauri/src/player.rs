@@ -50,7 +50,9 @@ pub const EVENT_ERROR: &str = "player-error";
 static CURRENT_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn claim(seq: u64) {
-    CURRENT_SEQ.store(seq, Ordering::SeqCst);
+    // 必须单调递增：同步命令在排队后可能晚到，用 store 会把序号退回旧值，
+    // 前后端的 seq 一旦错位，pause/resume/seek 与 tick 会被永久丢弃。
+    CURRENT_SEQ.fetch_max(seq, Ordering::SeqCst);
 }
 
 fn is_current(seq: u64) -> bool {
@@ -144,6 +146,8 @@ struct Current {
 
 enum Command {
     Load(Prepared),
+    /// 新曲开始取流时先让旧曲静音：解码器还没准备好，不能让上一首继续响。
+    Interrupt(u64),
     Pause(u64),
     Resume(u64),
     Seek(u64, f64),
@@ -272,6 +276,20 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                         },
                     );
                 }
+                Command::Interrupt(seq) => {
+                    if !is_current(seq) {
+                        continue;
+                    }
+                    // 只暂停、不 drop：把 Now Playing 的进度锚在当前位置，
+                    // 等新曲的 Load 到达再整体替换。前端此时也在 buffering，不会发 resume。
+                    if let Some(active) = sink.as_ref() {
+                        let position = active.get_pos().as_secs_f64();
+                        active.pause();
+                        media::set_position(&app, position, false);
+                    }
+                    started_at = None;
+                    ended_sent = true;
+                }
                 Command::Pause(seq) => {
                     if !is_current(seq) {
                         continue;
@@ -364,7 +382,8 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
         let playing = !active.is_paused();
         let seq = CURRENT_SEQ.load(Ordering::SeqCst);
 
-        if last_tick.elapsed() >= TICK {
+        // 暂停时进度不推进，周期 tick 没有意义：状态切换处各自已经发过一次。
+        if playing && last_tick.elapsed() >= TICK {
             last_tick = Instant::now();
             emit_tick(&app, seq, position, current.as_ref(), playing);
         }
@@ -460,8 +479,18 @@ pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String>
     Ok(())
 }
 
+/// 新曲开始取流时立刻调用：让旧曲闭嘴，不等解码器。
 #[tauri::command]
-pub fn player_pause(app: AppHandle, seq: u64) {
+pub async fn player_interrupt(app: AppHandle, seq: u64) {
+    claim(seq);
+    let _ = sender(&app);
+    let _ = send(Command::Interrupt(seq));
+}
+
+// 控制命令一律 async：同步命令会跑在 WebView 的主线程上，
+// 主线程只要被任何一件事占住（例如封面），这些命令就得排队，表现为「点了没反应」。
+#[tauri::command]
+pub async fn player_pause(app: AppHandle, seq: u64) {
     let _ = sender(&app);
     if is_current(seq) {
         let _ = send(Command::Pause(seq));
@@ -469,7 +498,7 @@ pub fn player_pause(app: AppHandle, seq: u64) {
 }
 
 #[tauri::command]
-pub fn player_resume(app: AppHandle, seq: u64) {
+pub async fn player_resume(app: AppHandle, seq: u64) {
     let _ = sender(&app);
     if is_current(seq) {
         let _ = send(Command::Resume(seq));
@@ -477,7 +506,7 @@ pub fn player_resume(app: AppHandle, seq: u64) {
 }
 
 #[tauri::command]
-pub fn player_seek(app: AppHandle, seq: u64, seconds: f64) {
+pub async fn player_seek(app: AppHandle, seq: u64, seconds: f64) {
     let _ = sender(&app);
     if is_current(seq) && seconds.is_finite() {
         let _ = send(Command::Seek(seq, seconds));
@@ -485,21 +514,21 @@ pub fn player_seek(app: AppHandle, seq: u64, seconds: f64) {
 }
 
 #[tauri::command]
-pub fn player_stop(app: AppHandle, seq: u64) {
+pub async fn player_stop(app: AppHandle, seq: u64) {
     claim(seq);
     let _ = sender(&app);
     let _ = send(Command::Stop(seq));
 }
 
 #[tauri::command]
-pub fn player_set_volume(app: AppHandle, volume: f64) {
+pub async fn player_set_volume(app: AppHandle, volume: f64) {
     let _ = sender(&app);
     let _ = send(Command::SetVolume(volume.clamp(0.0, 1.0) as f32));
 }
 
 /// 恢复上次的现场：控制中心显示成暂停态，按它的播放键会由前端转成一次真正的 load。
 #[tauri::command]
-pub fn player_idle(app: AppHandle, req: IdleRequest) {
+pub async fn player_idle(app: AppHandle, req: IdleRequest) {
     claim(req.seq);
     let cur = Current {
         duration: req.track.duration_seconds,
@@ -512,7 +541,7 @@ pub fn player_idle(app: AppHandle, req: IdleRequest) {
 
 /// 队列增删后更新系统里的「第 N / M 首」。低频，只在队列结构变化时调用。
 #[tauri::command]
-pub fn player_queue_meta(app: AppHandle, seq: u64, queue_index: i64, queue_count: u64) {
+pub async fn player_queue_meta(app: AppHandle, seq: u64, queue_index: i64, queue_count: u64) {
     let _ = sender(&app);
     if is_current(seq) {
         let _ = send(Command::QueueMeta(seq, queue_index, queue_count));

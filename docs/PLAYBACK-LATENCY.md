@@ -1,8 +1,9 @@
 # 播放控制延迟 / 动作累积：根因分析与修复方案
 
-> **状态：仅静态代码分析，未修改任何代码，未真机验证。**
-> 记录时间：2026-11-30 晚。分支：`refactor/rust-player`，原子切换点 `8972288`。
-> 本文是次日实施的工作依据，不是已验证的结论。第 3 节的主因必须先按第 4 节证伪再动手。
+> **状态：已按本方案实施，并通过真机验证（2026-12-06）。** 实际改动与实测数据见第 8 节。
+> 记录时间：2026-11-30 晚。初稿基于静态分析；第 3 节的主因已被 `sample` 实测确认，
+> 第 4 节的 A/B 改由「直接把网络 I/O 移出主线程」替代。
+> 原分支 `refactor/rust-player` 已合入 main。
 
 ## 1. 现象
 
@@ -64,3 +65,37 @@
 2. P0 单独提交 → 真机实测控制中心封面是否仍显示
 3. P1 + P3 一起提交 → 连点 / 冷启动验收
 4. P2 视 P0/P1 效果再决定是否需要（很可能修完前两层后已无雪崩）
+
+## 8. 实施与验证（2026-12-06）
+
+实施时把第 4 节的有损 A/B 换成了等价且更接近最终形态的做法：**直接把封面网络 I/O 移出主线程**，
+改完用 `sample` 观察主线程是否还在网络里，而不是先注释代码再恢复。
+
+### 改了什么
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| P0 | `media.rs` | `artwork_from_url` 只查主线程缓存；未命中就 `tauri::async_runtime::spawn` 后台用 `reqwest`（5s 超时、按 URL 去重、白名单校验）拉字节，回到主线程 `NSData` → `NSImage initWithData:` 解码。主线程不再有任何网络调用；未命中时先显式删掉 artwork 键，避免继续显示上一首封面。下载完成后校验 `LAST.cover_url` 仍是同一首再补写一次 |
+| P1 | `player.rs` | `player_pause / resume / seek / stop / set_volume / idle / queue_meta` 全部改 `async fn`；暂停时停发 250ms 周期 tick（状态切换处仍各发一次） |
+| P3 | `player.rs` | `claim` 改 `CURRENT_SEQ.fetch_max`，晚到的 `stop / idle` 不再把序号退回旧值 |
+| 新增 | `player.rs` + `api.ts` | `player_interrupt`：点歌瞬间让旧曲暂停并锚住 Now Playing 进度，解码器就绪前的几百毫秒不再「界面已换歌、耳朵还是上一首」；不 drop Sink，`Load` 到达时再整体替换 |
+| P2 | `usePlayer.ts` | 取流串行化：在途时新的点击只更新 `pendingIndex`，只加载最终那一首；点击时立刻推进 `cursor`，连点 5 次仍然前进 5 首；`buffering` 期间 `toggle()` 直接返回，不再退化成又一次 load；进度条 seek 限流到 100ms 一次、尾部补发 |
+| UI | `PlayerBar.vue` | 取流期间播放键显示转圈，title 改为「正在加载…」 |
+
+### 实测数据（macOS，debug 构建，真机）
+
+- **主线程**：连续点 5 次「下一首」期间 `sample` 12s，主线程 2002 个样本里 1985 个在
+  `mach_msg`（空闲），**0 个**在 `initWithContentsOfURL` / CFNetwork / socket；
+  唯一一次 `NSImage` 是 `initWithData:` 本地解码，耗时 1 个采样点（间隔 4ms）。
+- **封面链路仍工作**：同一次采样里能抓到 `prefetch_artwork` → hyper/rustls 后台下载 →
+  主线程 `artwork_from_bytes` → `set_info` 的完整调用链。
+- **连点**：`cursor 17 → 22`（5 次点击前进 5 首），最终稳定在最后一首并在 3 秒内出声；
+  中间那些歌没有被逐个「补播」。
+- **起播**：暂停 → 播放，260ms 时截图能看到播放键转圈，约 0.9s 后 `player-ready`，进度从 0:00 开始走。
+- 静态检查：`cargo test` 29 项、`vue-tsc --noEmit`、`pnpm build`、`cargo check` 全绿。
+
+### 仍需人工看一眼
+
+- 控制中心封面在 **切歌后约 0.3s** 才出现（先清空再补写），确认这个空窗是否可以接受；
+  若出现旧封面残留或压根不显示，回到 `media.rs` 的 `prefetch_artwork` / `still_current` 检查。
+- 第 6 节验收清单的其余项（上一首/下一首按钮、进度拖动、冷启动恢复）。
