@@ -151,12 +151,15 @@ const lineSlots = computed<LineSlot[]>(() => {
   };
   const next = lines[index + 1];
   if (!next) return [currentSlot];
+  const nextText = next.text.trim();
+  const nextTranslation = (next.translation ?? "").trim();
   const nextSlot: LineSlot = {
     key: lineKeyFor(next, index + 1),
     slot: currentOnTop ? "bottom" : "top",
     role: "next",
-    text: next.text.trim() || (next.translation ?? "").trim(),
-    translation: "",
+    text: nextText || nextTranslation,
+    // 下一句同样给译文；纯译文行已经把译文当正文，不再重复画一遍。
+    translation: settings.showTranslation && nextText ? nextTranslation : "",
   };
   // 数组顺序只用于 DOM 顺序；位置由 slot 的绝对定位决定。
   return currentOnTop ? [currentSlot, nextSlot] : [nextSlot, currentSlot];
@@ -411,7 +414,12 @@ onBeforeUnmount(() => {
               >{{ entry.text }}</div>
               <div
                 v-if="entry.translation"
-                class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-[calc(100vh_-_48px)] text-[length:var(--lyrics-translation-size)] leading-[1.3] tracking-[0.04em] text-[rgb(var(--lyrics-text-rgb))]"
+                class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-[calc(100vh_-_48px)] text-[length:var(--lyrics-translation-size)] leading-[1.3] tracking-[0.04em]"
+                :class="
+                  entry.role === 'current'
+                    ? 'text-[rgb(var(--lyrics-text-rgb))]'
+                    : 'text-[rgba(var(--lyrics-text-rgb),0.32)]'
+                "
               >{{ entry.translation }}</div>
             </div>
           </div>
@@ -451,7 +459,12 @@ onBeforeUnmount(() => {
             >{{ entry.text }}</div>
             <div
               v-if="entry.translation"
-              class="mt-[3px] max-w-full overflow-hidden whitespace-nowrap text-ellipsis text-[length:var(--lyrics-translation-size)] leading-[1.4] text-[rgba(var(--lyrics-text-rgb),0.62)]"
+              class="mt-[3px] max-w-full overflow-hidden whitespace-nowrap text-ellipsis text-[length:var(--lyrics-translation-size)] leading-[1.4]"
+              :class="
+                entry.role === 'current'
+                  ? 'text-[rgba(var(--lyrics-text-rgb),0.62)]'
+                  : 'text-[rgba(var(--lyrics-text-rgb),0.32)]'
+              "
             >{{ entry.translation }}</div>
           </div>
         </div>

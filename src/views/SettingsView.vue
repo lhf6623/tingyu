@@ -212,6 +212,10 @@ onMounted(() => void refreshCache());
                   <div v-if="lyricsSettings.mode === 'double'" class="preview-vslots">
                     <div class="preview-vslot is-top">
                       <div class="preview-vcol is-next">来抚慰我心</div>
+                      <div
+                        v-if="lyricsSettings.showTranslation"
+                        class="preview-vcol is-translation-next"
+                      >To soothe</div>
                     </div>
                     <div class="preview-vslot is-bottom">
                       <div class="preview-vcol is-current">看她的温柔</div>
@@ -228,7 +232,13 @@ onMounted(() => void refreshCache());
                   </div>
                 </template>
                 <template v-else>
-                  <div v-if="lyricsSettings.mode === 'double'" class="preview-next">来抚慰我的心伤</div>
+                  <div v-if="lyricsSettings.mode === 'double'" class="preview-next-block">
+                    <div class="preview-next">来抚慰我的心伤</div>
+                    <div
+                      v-if="lyricsSettings.showTranslation"
+                      class="preview-next-translation"
+                    >To soothe my heart</div>
+                  </div>
                   <div class="preview-current-block">
                     <div class="preview-current">看她的温柔善良</div>
                     <div v-if="lyricsSettings.showTranslation" class="preview-translation">
@@ -727,7 +737,7 @@ onMounted(() => void refreshCache());
   gap: 6px;
 }
 
-.lyrics-preview.is-double .preview-next {
+.lyrics-preview.is-double .preview-next-block {
   align-self: flex-start;
   max-width: 82%;
   text-align: left;
@@ -805,6 +815,12 @@ onMounted(() => void refreshCache());
   color: rgb(var(--preview-text-rgb, 255, 255, 255));
 }
 
+/* 两竖模式的下一句译文：跟正文一样压暗。 */
+.preview-vcol.is-translation-next {
+  font-size: min(calc(var(--preview-font-size, 22px) * 0.5), 12px);
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.32);
+}
+
 .preview-vcol.is-next {
   color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.32);
 }
@@ -826,6 +842,18 @@ onMounted(() => void refreshCache());
   font-weight: 400;
   line-height: 1.3;
   color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.55);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 下一句的译文跟在它下面，比正文更淡，保持「下一句」退后的层级。 */
+.preview-next-translation {
+  margin-top: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: max(10px, calc(var(--preview-font-size, 22px) * 0.56));
+  line-height: 1.4;
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.34);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
