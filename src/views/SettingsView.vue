@@ -73,13 +73,12 @@ const fontSizePercent = computed(
 
 /**
  * range 的已填充段用强调色：原生 range 没有「已填充」这个概念，
- * 用一层左→右的渐变画出来，剩下的部分仍是发丝线的颜色。
+ * 把比例交给 CSS 变量，由轨道伪元素画成一层左→右的渐变。
+ * 画在伪元素而不是 input 背景上：WKWebView 不会把 input 的背景铺成轨道。
  */
 function rangeFill(percent: number): Record<string, string> {
   const filled = Math.min(Math.max(percent, 0), 100);
-  return {
-    background: `linear-gradient(to right, var(--accent) ${filled}%, var(--line-strong) ${filled}%)`,
-  };
+  return { "--range-fill": `${filled}%` };
 }
 
 /**
@@ -871,8 +870,26 @@ onMounted(() => void refreshCache());
   pointer-events: none;
 }
 
-/* range 的 thumb 只能写伪元素；已填充段由模板上的渐变画成强调色，
- * thumb 保持浅色——压在强调色上也一眼能找到。 */
+/* range 的轨道和滑块都只能写伪元素。
+ * 已填充段画在轨道上而不是 input 背景上：WKWebView 不会把 input 的背景铺成轨道，
+ * 只有 Chrome 会——两边一致只能走 ::-webkit-slider-runnable-track。 */
+/* 元素本身也钉住高度：WKWebView 的 range 固有高度和 Chrome 不同，
+ * 轨道、thumb 和点击区域都以 11px 为准。 */
+.lyrics-range {
+  height: 11px;
+}
+
+.lyrics-range::-webkit-slider-runnable-track {
+  height: 11px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--range-fill, 0%),
+    var(--line-strong) var(--range-fill, 0%)
+  );
+}
+
+/* thumb 保持浅色（浅色主题下是深色）：压在强调色填充上也一眼找得到。 */
 .lyrics-range::-webkit-slider-thumb {
   appearance: none;
   width: 11px;
