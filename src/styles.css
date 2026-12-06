@@ -1,3 +1,11 @@
+/* 迷你胶囊的封面主色。注册成可过渡的 <color> 后，取色晚到 / 切歌时
+ * 可以从当前颜色平滑过渡，而不是在已经显示的胶囊上突然变色。 */
+@property --mini-tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #303038;
+}
+
 :root {
   /* 三层结构：
    *   base    —— 底层：整窗底色、左侧导航，视觉上后退

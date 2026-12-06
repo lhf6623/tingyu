@@ -52,7 +52,9 @@ const { stage } = useCoverTint(
   isMini,
 );
 
-const capsuleStyle = computed(() => (stage.value ? { "--mini-tint": stage.value } : {}));
+// 固定给一个初始色，取色晚到时 --mini-tint 才能从深灰平滑过渡到封面主色，
+// 不会在胶囊已经出现后突然跳一下。
+const capsuleStyle = computed(() => ({ "--mini-tint": stage.value ?? "#303038" }));
 const backdropStyle = computed(() => ({
   backgroundImage: current.value?.coverUrl ? `url("${current.value.coverUrl}")` : "none",
 }));
@@ -266,6 +268,9 @@ onBeforeUnmount(() => {
   background: #1a1a1f;
   color: #fff;
   user-select: none;
+  /* --mini-tint 在 styles.css 里用 @property 注册成了 color，这里等封面
+   * 取色回来时缓慢过渡，避免底色从深灰直接跳到封面主色。 */
+  transition: --mini-tint 0.35s ease;
 }
 
 /* 模糊封面只是氛围，不参与识别；真正的封面在左边的小方块里。 */
@@ -532,16 +537,29 @@ onBeforeUnmount(() => {
   height: 5px;
 }
 
-.mini-capsule-enter-active,
-.mini-capsule-leave-active {
+/* 进场只给内容做淡入，不给整块胶囊做 opacity：整块从 0 开始时，底下主界面的
+ * 米白底会在 180ms 里透出来，看起来就是「白底闪一下再变封面色」。背景和遮罩
+ * 第一帧就铺满，内容再轻微上浮，窗口一出现就是最终底色。
+ * 退场不一样：窗口会先恢复成大窗，整块胶囊必须跟着淡出，否则会反过来盖住
+ * 刚恢复的主界面。 */
+.mini-capsule-enter-active .content,
+.mini-capsule-enter-active .progress {
   transition:
     opacity 0.18s ease,
     transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-.mini-capsule-enter-from,
+.mini-capsule-enter-from .content,
+.mini-capsule-enter-from .progress {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.mini-capsule-leave-active {
+  transition: opacity 0.18s ease;
+}
+
 .mini-capsule-leave-to {
   opacity: 0;
-  transform: translateY(6px) scale(0.985);
 }
 </style>
