@@ -182,7 +182,6 @@ onBeforeUnmount(() => {
       >
         <div ref="bar" class="rail">
           <div class="fill" :style="{ width: progress * 100 + '%' }" />
-          <div v-if="state.duration > 0" class="dot" :style="{ left: progress * 100 + '%' }" />
         </div>
       </div>
     </div>
@@ -362,31 +361,41 @@ onBeforeUnmount(() => {
   transform: none;
 }
 
-/* 进度不再贴死底边：缩成一条悬空的小滑轨（左右各留 12px、离底 8px），
- * 圆头、白点游标，和右边的圆形播放键是同一套圆角语言。
- * 命中区仍然是整条底边，拖起来不用瞄准。 */
+/* 进度回到最底部，但不再是一刀切的全宽白线：
+ * 用 mask 在左右各 22px 内渐隐，避开 18px 圆角，看起来像胶囊底边漏出的一条光。
+ * 命中区覆盖整条底边（16px 高），点击 / 拖动都按滑轨实际宽度算比例。 */
 .progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 18px;
-  padding: 0 10px 8px;
-  display: flex;
-  align-items: flex-end;
+  height: 16px;
   cursor: pointer;
   z-index: 2;
 }
 
 .rail {
-  position: relative;
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   height: 3px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.16);
-  transition:
-    height 0.14s ease,
-    background-color 0.14s ease;
+  background: rgba(255, 255, 255, 0.14);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent 100%
+  );
+  transition: height 0.14s ease;
 }
 
 .fill {
@@ -394,36 +403,26 @@ onBeforeUnmount(() => {
   left: 0;
   top: 0;
   bottom: 0;
-  border-radius: var(--r-pill);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.96));
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.92));
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
 }
 
-/* 游标是整条里第二个「实心白点」，跟播放键呼应；0 时长时没有意义，隐藏。 */
-.dot {
+/* 播放头是一小团柔光，不是硬点：贴着底边时最不容易显脏。 */
+.fill::after {
+  content: "";
   position: absolute;
+  right: -2px;
   top: 50%;
-  width: 5px;
-  height: 5px;
-  margin-left: -2.5px;
+  width: 9px;
+  height: 9px;
   transform: translateY(-50%);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 7px rgba(255, 255, 255, 0.55);
-  transition:
-    width 0.14s ease,
-    height 0.14s ease,
-    margin-left 0.14s ease;
+  background: rgba(255, 255, 255, 0.85);
+  filter: blur(3px);
 }
 
 .progress:hover .rail {
-  height: 4px;
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.progress:hover .dot {
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
+  height: 5px;
 }
 
 .mini-capsule-enter-active,
