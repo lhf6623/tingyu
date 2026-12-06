@@ -78,8 +78,15 @@ function onVolume(event: Event) {
       <button class="step" title="上一首" :disabled="!current" @click="player.previous()">
         <Icon name="prev" :size="22" />
       </button>
-      <button class="play" :disabled="!current" title="播放 / 暂停" @click="player.toggle()">
-        <Icon :name="state.playing ? 'pause' : 'play'" :size="24" />
+      <button
+        class="play"
+        :class="{ busy: state.buffering }"
+        :disabled="!current"
+        :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
+        @click="player.toggle()"
+      >
+        <span v-if="state.buffering" class="play-spinner lg" />
+        <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="24" />
       </button>
       <button class="step" title="下一首" :disabled="!current" @click="player.next()">
         <Icon name="next" :size="22" />
@@ -211,6 +218,11 @@ function onVolume(event: Event) {
 
 .play:disabled {
   opacity: 0.4;
+}
+
+/* 转圈居中：播放三角才有那 2px 的视觉补偿。 */
+.play.busy {
+  padding-left: 0;
 }
 
 .play:focus-visible,

@@ -301,3 +301,27 @@ input {
 ::-webkit-scrollbar-button {
   display: none;
 }
+
+/* 播放 / 暂停按钮的「取流中」态：播放栏与歌词页共用同一个转圈。
+ * 这一态既不是播放也不是暂停——解码器还没就绪，点击不会触发新的加载。 */
+.play-spinner {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.22);
+  border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: play-spin 0.8s linear infinite;
+}
+
+.play-spinner.lg {
+  width: 18px;
+  height: 18px;
+}
+
+@keyframes play-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
