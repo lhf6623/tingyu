@@ -8,6 +8,7 @@ mod login;
 mod lyrics;
 mod media;
 mod parse;
+mod pointer;
 mod player;
 mod state;
 mod store;
@@ -205,6 +206,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            pointer::start_window_pointer_watch,
+            pointer::stop_window_pointer_watch,
             commands::auth_status,
             commands::login,
             commands::logout,

@@ -5,6 +5,7 @@ import LyricsControls from "./LyricsControls.vue";
 import WindowControls from "./WindowControls.vue";
 import { artistText } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
+import { usePointerInside } from "../composables/usePointerInside";
 import { usePlayer } from "../stores/usePlayer";
 
 /**
@@ -25,8 +26,18 @@ const { state, current } = player;
  * 失焦后延迟收起上下控制带，把整页让给封面和歌词。
  * 给 2 秒缓冲：切到别的窗口看一眼、马上切回来，不会立刻闪一下；
  * 重新聚焦立即滑回，不延迟。
+ *
+ * 失焦后鼠标移入也要能把控制带叫回来：macOS 的 WKWebView 在窗口不是 key
+ * window 时不会更新 :hover，所以用 usePointerInside 补一份光标位置。
+ * 鼠标移出后仍按这里的 2 秒缓冲收起。
  */
 const HIDE_CHROME_DELAY_MS = 2000;
+
+const {
+  inside: pointerInside,
+  start: startPointerWatch,
+  stop: stopPointerWatch,
+} = usePointerInside();
 
 const chromeHidden = ref(false);
 let hideChromeTimer: number | undefined;
@@ -37,22 +48,67 @@ function clearHideChromeTimer() {
   hideChromeTimer = undefined;
 }
 
-function onWindowBlur() {
+function scheduleHideChrome() {
   clearHideChromeTimer();
+  if (pointerInside.value) return;
   hideChromeTimer = window.setTimeout(() => {
     hideChromeTimer = undefined;
-    chromeHidden.value = true;
+    if (!pointerInside.value) chromeHidden.value = true;
   }, HIDE_CHROME_DELAY_MS);
 }
 
+function onWindowBlur() {
+  if (!state.lyricsOpen) return;
+  startPointerWatch();
+  scheduleHideChrome();
+}
+
 function onWindowFocus() {
+  stopPointerWatch();
   clearHideChromeTimer();
   chromeHidden.value = false;
 }
 
+// 失焦时鼠标进入就展开控制带；移出后重新开始 2 秒收起倒计时。
+watch(pointerInside, (inside) => {
+  if (!state.lyricsOpen) return;
+  if (inside) {
+    clearHideChromeTimer();
+    chromeHidden.value = false;
+  } else if (!document.hasFocus()) {
+    scheduleHideChrome();
+  }
+});
+
+// 歌词层打开时如果窗口已经失焦，也要补上 pointer watch。
+watch(
+  () => state.lyricsOpen,
+  (open) => {
+    if (!open) {
+      stopPointerWatch();
+      clearHideChromeTimer();
+      return;
+    }
+    if (document.hasFocus()) {
+      stopPointerWatch();
+      clearHideChromeTimer();
+      chromeHidden.value = false;
+    } else {
+      // 重新打开时先给 2 秒宽限；鼠标已经在里面的话首轮事件会取消倒计时。
+      chromeHidden.value = false;
+      startPointerWatch();
+      scheduleHideChrome();
+    }
+  },
+);
+
 onMounted(() => {
   window.addEventListener("blur", onWindowBlur);
   window.addEventListener("focus", onWindowFocus);
+  if (state.lyricsOpen && !document.hasFocus()) {
+    startPointerWatch();
+    scheduleHideChrome();
+  }
 });
 
 const scroller = ref<HTMLDivElement | null>(null);
@@ -134,6 +190,7 @@ watch(
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
+  stopPointerWatch();
   clearHideChromeTimer();
   window.removeEventListener("blur", onWindowBlur);
   window.removeEventListener("focus", onWindowFocus);

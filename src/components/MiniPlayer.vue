@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import Icon from "./Icon.vue";
 import { api, artistText } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
+import { usePointerInside } from "../composables/usePointerInside";
 import { useWindowControls } from "../composables/useWindowControls";
 import { useLibrary } from "../stores/useLibrary";
 import { exitMini, isMini } from "../stores/useMini";
@@ -92,12 +93,25 @@ function onSeekUp(event: PointerEvent) {
  */
 let blurred = false;
 
+/**
+ * 失焦后 CSS :hover 不会更新（macOS AppKit 的 key-window 限制）。迷你态
+ * 失焦时由 usePointerInside 补一份「指针在胶囊内」的状态；窗口重新聚焦后
+ * 立刻停掉，交回给原生 :hover。歌词页用的是同一份检测。
+ */
+const {
+  inside: pointerInside,
+  start: startPointerWatch,
+  stop: stopPointerWatch,
+} = usePointerInside();
+
 function onWindowBlur() {
   blurred = true;
+  if (isMini.value) startPointerWatch();
 }
 
 function onWindowFocus() {
   blurred = false;
+  stopPointerWatch();
 }
 
 async function onBarPointerDown(event: PointerEvent) {
@@ -133,23 +147,42 @@ function syncShell(mini: boolean) {
 
 watch(isMini, syncShell, { immediate: true });
 
+// 进迷你但窗口没聚焦（例如从别的应用里切过来）时也要补 hover；
+// 聚焦状态下由 CSS :hover 负责，不跑轮询。
+watch(isMini, (mini) => {
+  if (mini) {
+    if (!document.hasFocus()) startPointerWatch();
+  } else {
+    stopPointerWatch();
+  }
+});
+
 onMounted(() => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("blur", onWindowBlur);
   window.addEventListener("focus", onWindowFocus);
+  // 应用启动时可能已经处于失焦状态，不会再有 blur 事件。
+  if (isMini.value && !document.hasFocus()) startPointerWatch();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("blur", onWindowBlur);
   window.removeEventListener("focus", onWindowFocus);
+  stopPointerWatch();
   syncShell(false);
 });
 </script>
 
 <template>
   <Transition name="mini-capsule">
-    <div v-if="isMini" class="mini" :style="capsuleStyle" @pointerdown="onBarPointerDown">
+    <div
+      v-if="isMini"
+      class="mini"
+      :class="{ 'pointer-inside': pointerInside }"
+      :style="capsuleStyle"
+      @pointerdown="onBarPointerDown"
+    >
       <div class="backdrop" :style="backdropStyle" aria-hidden="true" />
       <div class="shade" aria-hidden="true" />
 
@@ -338,7 +371,10 @@ onBeforeUnmount(() => {
     visibility 0s linear 0.14s;
 }
 
-.mini:hover .meta {
+/* pointer-inside 是失焦时的 :hover 替身：窗口不是 key window，WebKit 不会
+ * 更新 hover 状态，只能由 Rust 侧把「光标在胶囊内」发过来。 */
+.mini:hover .meta,
+.mini.pointer-inside .meta {
   opacity: 0;
   visibility: hidden;
   transition:
@@ -346,7 +382,8 @@ onBeforeUnmount(() => {
     visibility 0s linear 0.1s;
 }
 
-.mini:hover .transport {
+.mini:hover .transport,
+.mini.pointer-inside .transport {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
