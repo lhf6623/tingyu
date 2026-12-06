@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import Icon from "./Icon.vue";
-import { artistText, maskDuration } from "../api";
+import { api, artistText, maskDuration } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
 import { useWindowControls } from "../composables/useWindowControls";
+import { useLibrary } from "../stores/useLibrary";
 import { exitMini, isMini } from "../stores/useMini";
-import { usePlayer } from "../stores/usePlayer";
+import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
 /**
  * 迷你胶囊。
@@ -20,6 +21,29 @@ import { usePlayer } from "../stores/usePlayer";
 const player = usePlayer();
 const { state, current, progress } = player;
 const { close } = useWindowControls();
+const library = useLibrary();
+
+const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
+const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
+
+/** 收藏状态和列表共用会话内覆盖；这里不做 toast（窗口只有 340×64，弹层会糊满胶囊）。 */
+const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
+const favoriteBusy = ref(false);
+
+async function toggleFavorite() {
+  const track = current.value;
+  if (!track || favoriteBusy.value) return;
+  favoriteBusy.value = true;
+  try {
+    const exists = await api.favoriteExist(track.id);
+    await api.setFavorite(track.id, !exists);
+    library.setFavorite(track.id, !exists);
+  } catch {
+    // 失败就保持原状，心形不翻，用户能看出没成功。
+  } finally {
+    favoriteBusy.value = false;
+  }
+}
 
 /** 封面主色和歌词页共用一个取色实现；迷你条打开时才取，没打开过的歌不多下一次下载。 */
 const { stage } = useCoverTint(
@@ -149,27 +173,44 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="controls">
-          <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
-            <Icon name="prev" :size="13" />
-          </button>
-          <button
-            class="play"
-            :disabled="!current"
-            :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
-            @click="player.toggle()"
-          >
-            <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
-            <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="13" />
-          </button>
-          <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
-            <Icon name="next" :size="13" />
-          </button>
-          <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-            <Icon name="win-restore" :size="11" />
-          </button>
-          <button class="icon-btn narrow" title="关闭到托盘" @click="close">
-            <Icon name="close" :size="11" />
-          </button>
+          <div class="actions">
+            <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
+              <Icon name="prev" :size="12" />
+            </button>
+            <button
+              class="play"
+              :disabled="!current"
+              :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
+              @click="player.toggle()"
+            >
+              <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
+              <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="12" />
+            </button>
+            <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
+              <Icon name="next" :size="12" />
+            </button>
+            <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
+              <Icon name="win-restore" :size="11" />
+            </button>
+            <button class="icon-btn narrow" title="关闭到托盘" @click="close">
+              <Icon name="close" :size="11" />
+            </button>
+          </div>
+
+          <div class="state">
+            <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
+              <Icon :name="modeIcon" :size="12" />
+            </button>
+            <button
+              class="icon-btn fav"
+              :class="{ on: favorite }"
+              :disabled="!current || favoriteBusy"
+              :title="favorite ? '取消收藏' : '收藏'"
+              @click="toggleFavorite"
+            >
+              <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="12" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -296,11 +337,52 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+/* 右侧固定两个状态图标（循环模式、收藏）；播放控制是悬停才滑进来的 .actions。
+ * 用 max-width 参与 grid 布局，文字会跟着收窄，而不是被控制条盖住。 */
 .controls {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 0;
   flex: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(6px);
+  transition:
+    max-width 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s linear 0.18s;
+}
+
+.mini:hover .actions {
+  max-width: 112px;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition:
+    max-width 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 0.16s ease,
+    transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
+    visibility 0s;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: none;
+  margin-left: 2px;
 }
 
 .icon-btn {
@@ -311,9 +393,15 @@ onBeforeUnmount(() => {
   height: 22px;
   border-radius: 7px;
   color: rgba(255, 255, 255, 0.74);
+  flex: none;
   transition:
     color 0.12s ease,
     background-color 0.12s ease;
+}
+
+/* 收藏选中：实心白心和其它线性图标拉开，不再额外引入颜色。 */
+.icon-btn.fav.on {
+  color: #fff;
 }
 
 .icon-btn:hover {
@@ -327,8 +415,8 @@ onBeforeUnmount(() => {
 }
 
 .icon-btn.narrow {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: rgba(255, 255, 255, 0.4);
 }
 
@@ -341,9 +429,9 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin: 0 2px;
+  width: 26px;
+  height: 26px;
+  margin: 0 1px;
   border-radius: 50%;
   background: #fff;
   color: #17171a;
