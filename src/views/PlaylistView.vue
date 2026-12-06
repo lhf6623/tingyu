@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref } from "vue";
+import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
-import { api, errorText, type Playlist, type Track } from "../api";
+import { api, errorText, isAuthError, type Playlist, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { fetchPlaylistFirstPage } from "../composables/usePlaylistFirstPage";
 import { usePlayer } from "../stores/usePlayer";
@@ -42,6 +42,8 @@ async function load(reset: boolean) {
   } catch (error) {
     if (seq !== loadSeq) return;
     loadError.value = true;
+    // 退出登录 / 组件卸载时在途请求会被拒；这不是「歌单加载失败」。
+    if (isAuthError(error)) return;
     toast.error(`加载歌单失败：${errorText(error)}`);
   } finally {
     if (seq === loadSeq) loading.value = false;
@@ -56,6 +58,10 @@ const { sentinel } = useInfiniteScroll(
 onMounted(() => void load(true));
 onActivated(() => {
   if (!tracks.value.length && !loading.value) void load(true);
+});
+// 卸载（退出登录、切页面）后，在途请求的结果和错误都不要再落到界面上。
+onBeforeUnmount(() => {
+  loadSeq += 1;
 });
 
 // 带上来源：发现页的歌单卡片靠它显示「正在播放 / 已暂停」。

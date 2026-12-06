@@ -10,6 +10,7 @@ import LoginView from "./views/LoginView.vue";
 import PlaylistView from "./views/PlaylistView.vue";
 import SearchView from "./views/SearchView.vue";
 import SettingsView from "./views/SettingsView.vue";
+import UnlockView from "./views/UnlockView.vue";
 import { syncHistoryButtons } from "./composables/useHistoryNav";
 
 declare module "vue-router" {
@@ -31,6 +32,8 @@ declare module "vue-router" {
  */
 const routes: RouteRecordRaw[] = [
   { path: "/login", name: "login", component: LoginView, meta: { title: "登录" } },
+  // 有保存的会话、但当前构建还没拿到钥匙串授权：先停在这里，用户点按钮才弹系统框。
+  { path: "/unlock", name: "unlock", component: UnlockView, meta: { title: "授权" } },
   {
     path: "/",
     component: MainLayout,

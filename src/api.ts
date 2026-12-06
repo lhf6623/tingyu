@@ -18,6 +18,10 @@ export type AuthStatus = {
   authenticated: boolean;
   accountLabel?: string;
   musicExpireTime?: string;
+  /** 钥匙串里有保存的会话（包括还没授权读取的情况）。 */
+  hasSession: boolean;
+  /** 有会话，但当前构建还没成功读过钥匙串：应停在应用内授权页。 */
+  needsAuthorization: boolean;
 };
 
 export type Page<T> = {
@@ -168,8 +172,17 @@ export function errorText(error: unknown): string {
   return (error as Error)?.message ?? "未知错误";
 }
 
+/** 会话缺失 / 失效：登出与切换账号时的正常竞态，不该按接口失败弹提示。 */
+export function isAuthError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as AppError).kind === "auth";
+}
+
 export const api = {
   authStatus: () => invoke<AuthStatus>("auth_status"),
+  /** 用户点「授权并登录」后才调用：这里可能弹 macOS 钥匙串授权框。 */
+  restoreSession: () => invoke<AuthStatus>("restore_session"),
+  /** 放弃本机保存的会话提示，改用扫码登录；不会删除钥匙串条目。 */
+  forgetSession: () => invoke<AuthStatus>("forget_session"),
   login: () => invoke<AuthStatus>("login"),
   logout: () => invoke<void>("logout"),
 

@@ -109,9 +109,13 @@ function onDocumentClick(event: MouseEvent) {
 }
 
 // 设置页手动刷新时，侧栏的歌单列表也要跟着重拉。
+// 退出登录也会让 cache 失效，但此时会话已经清掉：不要再去请求歌单。
 watch(
   () => cache.version.value,
-  () => void loadPlaylists(true),
+  () => {
+    if (!props.authenticated) return;
+    void loadPlaylists(true);
+  },
 );
 
 watch(
@@ -124,7 +128,7 @@ watch(
 
 onMounted(() => {
   window.addEventListener("click", onDocumentClick);
-  void ensurePlaylists();
+  if (props.authenticated) void ensurePlaylists();
 });
 
 onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));

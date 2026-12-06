@@ -166,13 +166,13 @@ fn main() {
             // 窗口此时已被 window-state 插件恢复过，这里只兜「首次启动 / 恢复出异常小尺寸」。
             ensure_window_size(app.handle());
             let snapshot = state::load_state(&app.handle().clone());
-            let restored = store::load_session();
-            if restored.is_some() {
-                eprintln!("[session] 已从系统密钥环恢复音乐会话");
-            }
+            // 启动阶段只读会话提示文件，不读钥匙串。真正的探测/读取由前端在首帧之后
+            // 调用 auth_status / restore_session：界面先出来，需要授权时用户点按钮才弹系统框。
+            let hint = store::load_hint(&app.handle().clone());
             app.manage(AppState {
                 client: api::Client::new(),
-                session: Mutex::new(restored),
+                session: Mutex::new(None),
+                hint: Mutex::new(hint),
                 close_to_tray: AtomicBool::new(snapshot.close_to_tray),
                 discover: Mutex::new(None),
             });
@@ -188,13 +188,22 @@ fn main() {
             // 音频输出设备提前打开，省掉第一次播放时的设备初始化等待。
             player::warmup(app.handle());
 
-            // 关闭窗口默认隐藏到托盘；关掉这个选项后恢复成直接退出。
+            // 登录后关闭窗口才按设置隐藏到托盘；未登录（登录页 / 授权页）关闭直接退出，
+            // 不把没有会话的应用留在后台占着托盘。
             if let Some(window) = app.get_webview_window(MAIN) {
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         let state = handle.state::<AppState>();
-                        if state.close_to_tray.load(Ordering::Relaxed) {
+                        let signed_in = state
+                            .session
+                            .lock()
+                            .map(|session| session.is_some())
+                            .unwrap_or(false);
+
+                        if !signed_in {
+                            handle.exit(0);
+                        } else if state.close_to_tray.load(Ordering::Relaxed) {
                             api.prevent_close();
                             if let Some(window) = handle.get_webview_window(MAIN) {
                                 let _ = window.hide();
@@ -209,6 +218,8 @@ fn main() {
             pointer::start_window_pointer_watch,
             pointer::stop_window_pointer_watch,
             commands::auth_status,
+            commands::restore_session,
+            commands::forget_session,
             commands::login,
             commands::logout,
             commands::set_close_to_tray,

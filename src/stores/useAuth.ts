@@ -5,28 +5,47 @@ import { useCache } from "./useCache";
 import { useDiscover } from "./useDiscover";
 import { resetHistoryFloor } from "../composables/useHistoryNav";
 import { usePlayer } from "./usePlayer";
+import { usePlaylists } from "./usePlaylists";
 import { useToast } from "./useToast";
 
 /**
  * 登录会话（模块级单例）。
  *
- * 「有没有会话」是能不能进主界面的唯一依据，判断只留在这一个地方：
- * 路由守卫问它，登录门问它，侧栏和设置页要的账号信息也直接从这里取，
- * 不再由 App.vue 一路往下传 props。
+ * 启动顺序刻意拆成四段，避免系统钥匙串授权框盖住还没绘制的窗口：
+ * checking → anonymous（没登录）/ locked（有会话，等用户点授权）/ authenticated。
+ *
+ * 判断分两层：
+ * 1. 启动探测：Rust 在关闭系统交互的情况下读一次钥匙串。能读就直接登录；
+ *    读不了但条目存在就返回 locked；没有条目就是 anonymous。
+ * 2. 用户点「授权并登录」：前端调用 restore_session，这次才允许系统授权框出现。
  */
+
+export type AuthPhase = "checking" | "anonymous" | "locked" | "authenticated";
+
+const ANONYMOUS: AuthStatus = {
+  authenticated: false,
+  hasSession: false,
+  needsAuthorization: false,
+};
+
 const auth = shallowRef<AuthStatus | null>(null);
-/** 首屏还没确认会话：启动加载页据此显示，路由守卫也先别放行。 */
-const checking = shallowRef(true);
+const phase = shallowRef<AuthPhase>("checking");
 const loggingIn = shallowRef(false);
 const loginError = shallowRef("");
+const restoring = shallowRef(false);
+const restoreError = shallowRef("");
 
-const isAuthenticated = computed(() => auth.value?.authenticated === true);
+const checking = computed(() => phase.value === "checking");
+const isAuthenticated = computed(() => phase.value === "authenticated");
+const hasSavedSession = computed(() => auth.value?.hasSession === true);
+const needsAuthorization = computed(() => auth.value?.needsAuthorization === true);
 const accountLabel = computed(() => auth.value?.accountLabel);
 const expireTime = computed(() => auth.value?.musicExpireTime);
 
 const cache = useCache();
 const discover = useDiscover();
 const player = usePlayer();
+const playlists = usePlaylists();
 const toast = useToast();
 
 /**
@@ -36,24 +55,90 @@ const toast = useToast();
  */
 let router: Router | null = null;
 
-/** authStatus 只打一次：App 启动和首屏导航守卫拿到的是同一个 Promise。 */
+/** 启动只确认一次：App 启动和首屏导航守卫拿到的是同一个 Promise。 */
 let loading: Promise<void> | null = null;
 
+/**
+ * 让出一帧再读状态。启动页先挂上去，启动探测和后续的授权框
+ * 都不会再出现在空白窗口上。
+ */
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    requestAnimationFrame(finish);
+    // 窗口被隐藏 / 最小化时 requestAnimationFrame 可能不跑，兜底 80ms。
+    window.setTimeout(finish, 80);
+  });
+}
+
 function ensureLoaded(): Promise<void> {
-  loading ??= refresh();
+  loading ??= bootstrap();
   return loading;
 }
 
-async function refresh(): Promise<void> {
+async function bootstrap(): Promise<void> {
   try {
-    auth.value = await api.authStatus();
+    await nextFrame();
+    const status = await api.authStatus();
+    auth.value = status;
+
+    if (status.authenticated) {
+      // 钥匙串已授权：启动探测直接拿到会话，直接登录。
+      phase.value = "authenticated";
+    } else if (status.needsAuthorization) {
+      // 有会话，但静默探测被系统拦下：停在应用内授权页，等用户点击。
+      phase.value = "locked";
+    } else {
+      phase.value = "anonymous";
+    }
   } catch (error) {
     toast.error(`无法读取登录状态：${errorText(error)}`);
+    auth.value = ANONYMOUS;
+    phase.value = "anonymous";
   } finally {
-    // 未登录时拦住今日推荐：唤醒监听装上后仍会触发 ensure()。
+    if (phase.value === "checking") phase.value = "anonymous";
     discover.setAuthed(isAuthenticated.value);
-    checking.value = false;
   }
+}
+
+/**
+ * 显式读钥匙串：只在用户点「授权并登录」时调用，这次允许系统弹授权框。
+ * 启动路径走 authStatus 的静默探测，不会到这里。
+ */
+async function restoreInternal(): Promise<boolean> {
+  if (restoring.value) return isAuthenticated.value;
+  restoring.value = true;
+  restoreError.value = "";
+  try {
+    const status = await api.restoreSession();
+    auth.value = status;
+    if (status.authenticated) {
+      phase.value = "authenticated";
+      discover.setAuthed(true);
+      cache.invalidate();
+      discover.reset();
+      return true;
+    }
+    phase.value = status.hasSession ? "locked" : "anonymous";
+    return false;
+  } catch (error) {
+    // 用户取消系统授权时保留 locked：授权页可以重试，也可以改用扫码登录。
+    restoreError.value = errorText(error);
+    phase.value = "locked";
+    return false;
+  } finally {
+    restoring.value = false;
+    discover.setAuthed(isAuthenticated.value);
+  }
+}
+
+function restore(): Promise<boolean> {
+  return restoreInternal();
 }
 
 /**
@@ -62,16 +147,20 @@ async function refresh(): Promise<void> {
  * stopPlayback 自增 seq，在途的旧事件错误也一并丢弃。
  */
 function clearSession(): void {
-  auth.value = { authenticated: false };
+  auth.value = ANONYMOUS;
+  phase.value = "anonymous";
+  restoreError.value = "";
   player.closeLyrics();
   player.stopPlayback();
   discover.setAuthed(false);
+  // 侧栏歌单也先清掉；cache 失效触发的重拉会因会话已空而失败，store 侧已忽略这类错误。
+  playlists.reset();
   cache.invalidate();
   discover.reset();
 }
 
 /** 会话切换后换页：replace 不压历史；基线抬到当前位置，返回按钮不跨会话回退。 */
-async function go(name: "login" | "discover"): Promise<void> {
+async function go(name: "login" | "unlock" | "discover"): Promise<void> {
   if (!router) return; // 没接路由（例如只单测会话状态）时只改状态，不换页。
   await router.replace({ name });
   resetHistoryFloor();
@@ -83,6 +172,7 @@ async function login(): Promise<boolean> {
   loginError.value = "";
   try {
     auth.value = await api.login();
+    phase.value = "authenticated";
     discover.setAuthed(true);
     cache.invalidate();
     discover.reset();
@@ -119,33 +209,64 @@ async function relogin(): Promise<void> {
   await login();
 }
 
+/** 授权页上的「改用扫码登录」：放弃本机保存的会话，不删钥匙串条目。 */
+async function forgetSavedSession(): Promise<void> {
+  if (restoring.value) return;
+  try {
+    await api.forgetSession();
+  } catch (error) {
+    toast.error(errorText(error));
+    return;
+  }
+  clearSession();
+  await go("login");
+}
+
 /**
  * 把会话规则接到路由上（main.ts 在首次导航前调用一次）：
- * 没会话进不了主界面，已登录也不该停在登录页。
- * 首屏导航会等 authStatus 落定，免得拿着旧地址先请求一轮接口再被踢回来。
+ * 没会话进不了主界面，已登录也不该停在登录页 / 授权页。
+ * 首屏导航会等启动检查落定，免得拿着旧地址先请求一轮接口再被踢回来。
  */
 export function installAuth(instance: Router): void {
   router = instance;
   instance.beforeEach(async (to) => {
-    // 首屏导航在这里等会话落定，App 也 await 同一个 Promise（登录门显示「检查中」）。
+    // 首屏导航在这里等启动检查（含钥匙串静默探测）；App 也 await 同一个 Promise。
     await ensureLoaded();
     const authed = isAuthenticated.value;
-    // 两边都显式放行自己，避免「登录页跳发现页、发现页跳登录页」的死循环。
-    if (authed && to.name === "login") return { name: "discover" };
-    if (!authed && to.meta.requiresAuth) return { name: "login" };
+
+    if (authed) {
+      if (to.name === "login" || to.name === "unlock") return { name: "discover" };
+      return true;
+    }
+
+    if (phase.value === "locked") {
+      // 有会话、等授权：登录页和主界面都先去授权页。
+      return to.name === "unlock" ? true : { name: "unlock" };
+    }
+
+    // anonymous
+    if (to.name === "unlock") return { name: "login" };
+    if (to.meta.requiresAuth) return { name: "login" };
     return true;
   });
 }
 
 export function useAuth() {
   return {
+    phase,
     checking,
+    hasSavedSession,
+    needsAuthorization,
     isAuthenticated,
     accountLabel,
     expireTime,
     loggingIn,
     loginError,
+    restoring,
+    restoreError,
     ensureLoaded,
+    restore,
+    forgetSavedSession,
     login,
     logout,
     relogin,

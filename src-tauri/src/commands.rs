@@ -15,6 +15,8 @@ use crate::{login, store};
 pub struct AppState {
     pub client: Client,
     pub session: Mutex<Option<Session>>,
+    /// 会话提示：钥匙串里有没有会话。None 表示还没探测过；Some(false) 表示用户明确退出。
+    pub hint: Mutex<Option<store::SessionHint>>,
     /// 关闭窗口时是否隐藏到托盘，由设置页写入；托盘与窗口事件直接读这里。
     pub close_to_tray: AtomicBool,
     /// 发现页按本地日期缓存：一次生成要打十来个上游请求，不能每次进页面都重算。
@@ -30,6 +32,12 @@ impl AppState {
     fn set_session(&self, session: Option<Session>) {
         if let Ok(mut guard) = self.session.lock() {
             *guard = session;
+        }
+    }
+
+    fn set_hint(&self, hint: Option<store::SessionHint>) {
+        if let Ok(mut guard) = self.hint.lock() {
+            *guard = hint;
         }
     }
 }
@@ -78,16 +86,34 @@ pub struct AuthStatus {
     authenticated: bool,
     account_label: Option<String>,
     music_expire_time: Option<String>,
+    /// 钥匙串里有保存的会话（包括还没授权读取的情况）。
+    has_session: bool,
+    /// 有会话，但还没拿到钥匙串读取授权：前端应停在应用内授权页。
+    needs_authorization: bool,
 }
 
-fn status_of(session: Option<&Session>) -> AuthStatus {
-    match session {
-        Some(session) => AuthStatus {
+fn status_of(
+    session: Option<&Session>,
+    hint: Option<&store::SessionHint>,
+    needs_authorization: bool,
+) -> AuthStatus {
+    if let Some(session) = session {
+        return AuthStatus {
             authenticated: true,
             account_label: session.account_label(),
             music_expire_time: session.expire_time.clone(),
-        },
-        None => AuthStatus { authenticated: false, account_label: None, music_expire_time: None },
+            has_session: true,
+            needs_authorization: false,
+        };
+    }
+
+    let has_session = needs_authorization || hint.map(|hint| hint.has_session).unwrap_or(false);
+    AuthStatus {
+        authenticated: false,
+        account_label: hint.and_then(|hint| hint.account_label.clone()),
+        music_expire_time: hint.and_then(|hint| hint.expire_time.clone()),
+        has_session,
+        needs_authorization,
     }
 }
 
@@ -108,21 +134,118 @@ pub struct Playback {
     duration_seconds: Option<f64>,
 }
 
+/// 启动时的状态判断。已经登录（内存里有会话）就直接返回；
+/// 用户明确退出过（Some(false)）就不再碰钥匙串；否则做一次不弹系统框的探测。
+/// 探测在所有窗口先绘制的下一帧之后才由前端调用，所以启动时不会再出现「授权框先于界面」。
 #[tauri::command]
-pub async fn auth_status(state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
+pub async fn auth_status(app: AppHandle, state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
     let session = state.session.lock().map_err(|_| AppError::auth("会话状态异常"))?.clone();
-    Ok(status_of(session.as_ref()))
+    let hint = state.hint.lock().map_err(|_| AppError::auth("会话提示异常"))?.clone();
+
+    if let Some(session) = session {
+        return Ok(status_of(Some(&session), hint.as_ref(), false));
+    }
+    if let Some(hint) = hint.as_ref().filter(|hint| !hint.has_session) {
+        return Ok(status_of(None, Some(hint), false));
+    }
+
+    let probe = tokio::task::spawn_blocking(store::probe_session)
+        .await
+        .map_err(|error| AppError::auth(format!("检查系统凭据失败：{error}")))?;
+    match probe {
+        store::SessionProbe::Found(session) => {
+            let hint = store::remember_session(&app, &session);
+            let status = status_of(Some(&session), Some(&hint), false);
+            state.set_session(Some(session));
+            state.set_hint(Some(hint));
+            Ok(status)
+        }
+        store::SessionProbe::Missing => {
+            store::clear_hint(&app);
+            let hint = store::SessionHint::default();
+            let status = status_of(None, Some(&hint), false);
+            state.set_session(None);
+            state.set_hint(Some(hint));
+            Ok(status)
+        }
+        store::SessionProbe::Locked => {
+            // 探到条目但不让静默读：保留账号尾号 / 到期日，停在授权页等用户点击。
+            let mut hint = hint.unwrap_or_default();
+            hint.has_session = true;
+            let _ = store::save_hint(&app, &hint);
+            let status = status_of(None, Some(&hint), true);
+            state.set_hint(Some(hint));
+            Ok(status)
+        }
+    }
+}
+
+/// 用户点「授权并登录」后才走到这里。钥匙串读取会阻塞调用线程，
+/// 放到 spawn_blocking 里，不占 Tauri 的异步执行线程；更不会再卡住启动。
+#[tauri::command]
+pub async fn restore_session(app: AppHandle, state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
+    let loaded = tokio::task::spawn_blocking(store::load_session)
+        .await
+        .map_err(|error| AppError::auth(format!("读取系统凭据失败：{error}")))?;
+    match loaded {
+        Ok(Some(session)) => {
+            let hint = store::remember_session(&app, &session);
+            let status = status_of(Some(&session), Some(&hint), false);
+            state.set_session(Some(session));
+            state.set_hint(Some(hint));
+            Ok(status)
+        }
+        Ok(None) => {
+            // 钥匙串里没有条目：清掉提示，让前端回登录页重新扫码。
+            store::clear_hint(&app);
+            let hint = store::SessionHint::default();
+            let status = status_of(None, Some(&hint), false);
+            state.set_session(None);
+            state.set_hint(Some(hint));
+            Ok(status)
+        }
+        // 用户取消系统授权、钥匙串被锁等：保留提示，让用户可以在授权页重试。
+        // 底层错误写日志，界面上只给可操作的提示，不把英文系统错误直接抛给用户。
+        Err(message) => {
+            eprintln!("[session] {message}");
+            Err(AppError::auth(
+                "未能读取系统钥匙串。请在系统授权框中选择「允许」或「始终允许」后重试。",
+            ))
+        }
+    }
+}
+
+/// 授权页上的「改用扫码登录」：只丢掉本机提示，不删钥匙串。
+/// 删除同样需要先读条目，会又弹一次系统授权框；下次登录会覆盖旧会话。
+#[tauri::command]
+pub async fn forget_session(app: AppHandle, state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
+    store::clear_hint(&app);
+    let hint = store::SessionHint::default();
+    state.set_session(None);
+    state.set_hint(Some(hint.clone()));
+    if let Ok(mut guard) = state.discover.lock() {
+        *guard = None;
+    }
+    Ok(status_of(None, Some(&hint), false))
 }
 
 #[tauri::command]
 pub async fn login(app: AppHandle, state: State<'_, AppState>) -> Result<AuthStatus, AppError> {
     let session = login::run_login(&app, &state.client).await?;
     // 系统密钥环不可用时仍保留本次会话，只是重启后需要重新登录。
-    if let Err(message) = store::save_session(&session) {
-        eprintln!("[login] {message}");
-    }
-    let status = status_of(Some(&session));
+    // 写入成功才记下「有待恢复会话」的提示；失败就写 false，下次启动直接回登录页。
+    let hint = match store::save_session(&session) {
+        Ok(()) => Some(store::remember_session(&app, &session)),
+        Err(message) => {
+            eprintln!("[login] {message}");
+            let hint = store::SessionHint::default();
+            let _ = store::save_hint(&app, &hint);
+            Some(hint)
+        }
+    };
+    let status = status_of(Some(&session), hint.as_ref(), false);
     state.set_session(Some(session));
+    state.set_hint(hint);
     Ok(status)
 }
 
@@ -140,9 +263,11 @@ pub async fn open_devtools(window: tauri::WebviewWindow) {
 }
 
 #[tauri::command]
-pub async fn logout(state: State<'_, AppState>) -> Result<(), AppError> {
+pub async fn logout(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
     store::clear_session();
+    store::clear_hint(&app);
     state.set_session(None);
+    state.set_hint(Some(store::SessionHint::default()));
     // 推荐是按账号算的，缓存留着会让下一个登录的人在首屏看到上一个人的口味。
     if let Ok(mut guard) = state.discover.lock() {
         *guard = None;

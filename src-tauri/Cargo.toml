@@ -39,6 +39,10 @@ tauri-plugin-global-shortcut = "2.0.0-rc.2"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = "0.3.2"
+# 启动静默探测时需要临时关闭钥匙串的系统授权框（SecKeychain::disable_user_interaction）；
+# 保存时用 SecItemUpdate 直接改数据，避免 keyring 先 find 旧条目而触发授权框。
+security-framework = "3"
+core-foundation = "0.10"
 
 [profile.release]
 codegen-units = 1

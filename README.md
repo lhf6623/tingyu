@@ -24,23 +24,23 @@
 
 ```
 src-tauri/src/
-  main.rs        入口、插件注册、托盘、33 个命令注册
+  main.rs        入口、插件注册、托盘、35 个命令注册
   auth.rs        PKCE、state 校验、Digest 头、回调判定
   api.rs         上游接口（账号 2 个、业务 14 个、资源下载 2 个）
   cover.rs       封面主色提取（Rust 取色 + URL 缓存）
   parse.rs       响应归一化（contentExInfo 二次解析规则同参考实现）
   lyrics.rs      LRC 解析 + 歌词资源提取
   login.rs       内置登录窗口 + hms:// 回调拦截
-  store.rs       keyring 会话
+  store.rs       keyring 会话 + 启动静默探测 + 会话提示文件
   state.rs       state.json + 歌词缓存
-  commands.rs    IPC 白名单（24 个命令）
+  commands.rs    IPC 白名单（26 个命令）
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（9 个命令）
   media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
 src/
-  router.ts      路由表：/login + MainLayout 下的 9 个页面（详情页参数从 URL 取）
+  router.ts      路由表：/login + /unlock + MainLayout 下的 9 个页面（详情页参数从 URL 取）
   App.vue        根：启动加载页 + 路由出口 + 全局提示
   layouts/       MainLayout：已登录外壳（侧栏 + 标题栏 + 路由出口 + 播放栏 + 歌词层）
-  views/         页面：登录门与各业务页
+  views/         页面：登录门 / 钥匙串授权门与各业务页
   components/    外壳零件与列表组件
   stores/        模块级单例（全局状态）：播放器 / 会话 / 收藏 / 歌单 / 推荐 / 搜索 / 主题 / 提示 / 快捷键
                  player/ 下再按 state / playback / queue / lyrics / listening 分开
@@ -98,12 +98,25 @@ pnpm test                 # Rust 单测
 
 产物**未签名**，Windows SmartScreen 会拦截，需自行核对哈希，不要为此关闭系统防护。
 
-## 安全边界（与参考实现一致）
+## 安全边界
 
 1. 音乐 token / 账号 token 只在 Rust 侧，前端只拿到结构化结果和当次播放地址。
 2. 登录页跑在独立 webview，无 IPC 权限；导航只放行该服务的账号域名，其余直接拦掉。
 3. 音频、封面地址必须命中 CDN 白名单（`.dbankcdn.cn` / `.tingmall.com` / `.kuke.com`），CSP 也按同一份白名单收紧。
 4. 不关闭 TLS 校验，不注册系统级 `hms://` 处理器。
+5. 启动不直接读钥匙串：先显示界面，再用关闭系统交互的钥匙串探测判断「已授权 / 待授权 / 未登录」；只有用户点「授权并登录」后才允许系统授权框出现。
+
+### 启动与会话恢复
+
+1. 启动阶段只读播放器状态和 `session-hint.json`，不碰钥匙串，窗口与启动页先画出来。
+2. 前端在首帧后调用 `auth_status`。Rust 在 macOS 上用 `SecKeychainSetUserInteractionAllowed(false)` 做静默探测：
+   - 能读到会话 → 直接进主界面；
+   - 条目存在但读不出 → 返回 `needsAuthorization`，路由停在 `/unlock`；
+   - 没有条目 → 进 `/login`。
+3. 授权页只负责展示与等待；用户点「授权并登录」后调用 `restore_session`，这次才允许系统钥匙串授权框出现。取消后可重试，也可「改用扫码登录」。
+4. 扫码登录拿到的会话直接用于本次登录，不读钥匙串；保存时 macOS 用 `SecItemUpdate` 直接改数据，不先 find 旧条目，所以扫码后不会再弹「保存授权」。
+5. 探测结果写入 `session-hint.json`（只有有无会话、账号尾号、到期日，不含 token），用户明确退出 / 放弃后不再探测。
+6. 未登录（登录页 / 授权页）关闭窗口直接退出，不留在托盘；登录后才按设置页的「关闭到托盘」决定是否隐藏。
 
 ## 当前进度
 
@@ -111,7 +124,8 @@ pnpm test                 # Rust 单测
 
 | 能力 | 状态 |
 |---|---|
-| 登录（PKCE + 回调拦截 + 音乐会话） | **真机验证通过**；会话有效至 2026-12-12 |
+| 登录（PKCE + 回调拦截 + 音乐会话） | **真机验证通过**；会话有效至 2026-12-13 |
+| 启动授权（先出界面 → 静默探测 → 用户点击才弹钥匙串框） | **已实现**；macOS 真机验证：新构建启动停在授权页，无系统框先弹；点击授权后正常进入主界面 |
 | 收藏列表 + 分页 / 收藏增删 | **真机验证通过**（本次复验 50 → 100 分页） |
 | 播放器：队列、上/下一首、进度拖动、音量、四种播放模式 | **真机验证通过**（暂停/恢复、点击与拖动 seek、音量面板、模式循环、播完自动下一首） |
 | 搜索 / 歌单详情 / 专辑 / 歌手 / 最近播放 | **真机验证通过**（本次逐页走查；搜索含歌曲 / 歌手两组候选） |
@@ -129,7 +143,8 @@ pnpm test                 # Rust 单测
 
 | 数据 | 位置 | 说明 |
 |---|---|---|
-| 音乐会话（token / snsUserID） | Windows 凭据管理器 / macOS Keychain（`keyring`） | 不含账号 AT/RT |
+| 音乐会话（token / snsUserID） | Windows 凭据管理器 / macOS Keychain（`keyring`） | 不含账号 AT/RT；启动时静默探测，用户点授权才允许系统弹框 |
+| 会话提示（有无会话 / 账号尾号 / 到期日） | `%APPDATA%\com.hf.music.desktop\session-hint.json` | 不含 token；决定启动进主界面 / 授权页 / 登录页 |
 | 队列 + 播放来源 + 音量 + 播放模式 + 音质 + 队列面板开合 + 关闭到托盘开关 | `%APPDATA%\com.hf.music.desktop\state.json` | 400ms 防抖写入，先写临时文件再改名；恢复后**不自动播放** |
 | 歌词文本 | `%LOCALAPPDATA%\com.hf.music.desktop\lyrics\*.json` | 90 天过期，按曲目哈希命名；设置页可查看占用并清除 |
 | 窗口尺寸 / 位置 | 插件 `tauri-plugin-window-state` | 退出时落盘，启动时恢复 |
@@ -145,7 +160,7 @@ src/
                  滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现）
                  无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
                  启动：BootScreen
-  views/         Login 与 9 个业务页：Discover Daily Favorites History Search
+  views/         Login / Unlock 与 9 个业务页：Discover Daily Favorites History Search
                  Settings Playlist Album Artist
   stores/        模块级单例：usePlayer（对外门面，player/ 下拆 state / playback / queue /
                  lyrics / listening）useAuth（会话）useCache（页面失效）usePlaylists useDiscover
@@ -169,6 +184,7 @@ src/
 
 - `client_id=101444301` 是某音乐 App 官方客户端自身的 OAuth 身份，不属于本项目。它随时可能失效，且**把它随软件分发可能涉及服务条款违约与身份冒用**，故本项目不发布安装包。
 - 音乐会话约 7 天到期。**不做 token 刷新**：过期就是过期，不静默续期、不拿旧会话硬撑；到期后按「重新扫码登录」处理。
+- macOS 产物是 ad-hoc 签名，钥匙串按 cdhash 认应用。**每次重新构建后，第一次读取会话仍会要求一次钥匙串授权**（保存已经改成直接更新，不再触发）；选「始终允许」只对当前这次构建有效。要跨构建免授权，必须用稳定的开发者证书（或自签证书）签名。
 
 ## 许可
 

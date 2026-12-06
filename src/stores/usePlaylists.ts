@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { api, errorText, type Playlist } from "../api";
+import { api, errorText, isAuthError, type Playlist } from "../api";
 import { useCache } from "./useCache";
 import { useToast } from "./useToast";
 
@@ -15,6 +15,8 @@ const loading = ref(false);
 /** 上次成功拉取时的 cache 版本；与当前版本不一致即视为过期。 */
 const loadedVersion = ref(-1);
 let inflight: Promise<void> | null = null;
+/** 登出 / 换账号时自增；在途请求回来发现代次变了就丢弃，不覆盖新账号。 */
+let generation = 0;
 
 export function usePlaylists() {
   const cache = useCache();
@@ -34,15 +36,28 @@ export function usePlaylists() {
 
     loading.value = true;
     const version = cache.version.value;
+    const gen = generation;
     inflight = (async () => {
       try {
-        items.value = await api.playlists();
+        const next = await api.playlists();
+        if (gen !== generation) return;
+        items.value = next;
         loadedVersion.value = version;
       } catch (error) {
+        if (gen !== generation) return;
+        // 退出登录时 cache 失效会触发这里一次；此时会话已经清掉，
+        // 属于正常竞态，不弹「加载歌单失败」。
+        if (isAuthError(error)) {
+          items.value = [];
+          loadedVersion.value = -1;
+          return;
+        }
         toast.error(`加载歌单失败：${errorText(error)}`);
       } finally {
-        loading.value = false;
-        inflight = null;
+        if (gen === generation) {
+          loading.value = false;
+          inflight = null;
+        }
       }
     })();
     return inflight;
@@ -56,9 +71,11 @@ export function usePlaylists() {
 
   /** 退出登录时清空，避免下一个账号看到上一个账号的歌单。 */
   function reset() {
+    generation += 1;
     items.value = [];
     loadedVersion.value = -1;
     inflight = null;
+    loading.value = false;
   }
 
   return { items, loading, load, ensure, reset, isFresh };
