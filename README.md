@@ -15,7 +15,7 @@
 | 外壳 | Tauri v2 | Windows WebView2 / macOS WKWebView |
 | 后端 | Rust | 协议、凭据、HTTP、音频解码全部在主进程侧 |
 | 播放 | `rodio` + `stream-download` | 边下边解，音频不落盘 |
-| 前端 | Vue 3 + TS + Vite + UnoCSS | 无 UI 框架；样式正从手写 scoped CSS 渐进迁到 UnoCSS 工具类 |
+| 前端 | Vue 3 + TS + Vite + UnoCSS | 无 UI 框架；UnoCSS 工具类为主，行为/伪元素保留少量 CSS |
 | 路由 | vue-router 4 | hash 模式，页面参数写在 URL 上（`/playlist/:kind/:id`） |
 | 凭据 | `keyring` crate | Windows 凭据管理器 / macOS Keychain |
 | HTTP | `reqwest` + rustls | 不依赖系统 OpenSSL |
@@ -46,9 +46,17 @@ src/
                  player/ 下再按 state / playback / queue / lyrics / listening 分开
   composables/   纯逻辑与接线：快捷键与托盘、窗口控制、封面取色、历史导航、滚动与首屏去重
   api.ts         invoke 封装与类型
-  styles.css     设计变量（明暗两套）+ 全局基础样式（滚动条、重置、动画）
-  uno.config.ts  样式入口：设计 token 映射、公共 shortcuts；迁移期与 styles.css 并存
+  styles.css     设计变量（明暗两套）+ 全局基础样式与行为动画
+  uno.config.ts  样式入口：设计 token 映射、公共 shortcuts
 ```
+
+## 样式约定
+
+- 颜色、圆角、字号只在 `styles.css` 的 `:root` 里定义，`uno.config.ts` 映射这些 CSS 变量；暗色和 5 种强调色由 `html[data-theme]` / `html[data-accent]` 切换，组件里不写 `dark:`。
+- 间距走 2px 栅格（UnoCSS 1 单位 = 4px）；1px 只留给发丝线和四宫格缝隙。
+- 组件优先用工具类；跨组件重复的组合抽在 `uno.config.ts` 的 shortcuts（`page`、`btn-primary`、`track-row`、`eq-bar` 等）。
+- 只有这几类留在 scoped CSS：伪元素（滚动条、range thumb）、keyframes、Vue `<Transition>` 类、`@container` 查询，以及依赖 CSS 变量过渡或 `.pointer-inside` 的状态切换。
+- 颜色 token 叫 `shell` 而不是 `base`：`base` 已经是字号档位，同名会让 `text-base` 被解析成颜色。
 
 ## 运行
 
