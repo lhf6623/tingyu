@@ -371,3 +371,14 @@ input {
     transform: translateX(250%);
   }
 }
+
+/* 发现页「正在听今日推荐」的呼吸点 */
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
