@@ -68,7 +68,9 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
 </script>
 
 <template>
-  <div class="app">
+  <div
+    class="grid h-full grid-cols-[var(--nav-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-2.5 bg-base pb-2.5 pr-2.5 pt-2.5"
+  >
     <SideBar
       :authenticated="isAuthenticated"
       :account-label="accountLabel"
@@ -78,10 +80,12 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
     />
 
     <!-- 右侧整块是浮在底层之上的「第二层」，四边留白 + 圆角 + 投影做出视觉差 -->
-    <div class="stage">
+    <div
+      class="relative col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl bg-panel shadow-stage"
+    >
       <TitleBar />
 
-      <main class="main">
+      <main class="min-h-0 min-w-0 flex-1">
         <RouterView v-slot="{ Component }">
           <KeepAlive :max="20">
             <component :is="Component" :key="paneKey" />
@@ -99,38 +103,3 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
   <!-- 和歌词页同一层：整窗浮层，自己带窗口级操作，不挤占外壳布局 -->
   <MiniPlayer />
 </template>
-
-<style scoped>
-/* 整窗是底层：左侧导航直接坐在这层色上；右侧 stage 与它之间留 10px 沟，
- * 让投影和圆角有地方落，形成「左在后、右在前」的层次。 */
-.app {
-  height: 100%;
-  display: grid;
-  grid-template-columns: var(--nav-w) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  column-gap: 10px;
-  padding: 10px 10px 10px 0;
-  background: var(--base);
-}
-
-.stage {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-  background: var(--bg);
-  border-radius: var(--r-xl);
-  box-shadow: var(--stage-shadow);
-}
-
-/* 标题栏与播放栏之间就是路由出口；页面自己滚动，这里只负责占满剩余高度。 */
-.main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-</style>

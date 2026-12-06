@@ -73,7 +73,7 @@ function play(track: Track, index: number) {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
+    <section class="page pb-6">
       <DetailHeader
         :cover-url="playlist?.coverUrl"
         :title="playlist?.title ?? ''"
@@ -98,7 +98,7 @@ function play(track: Track, index: number) {
       <div
         v-if="loadError || hasMore || (loading && tracks.length)"
         ref="sentinel"
-        class="sentinel"
+        class="flex min-h-[44px] items-center justify-center text-sm text-faint"
       >
         <span v-if="loading">加载中…</span>
         <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
@@ -106,19 +106,3 @@ function play(track: Track, index: number) {
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-.sentinel {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 44px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-</style>

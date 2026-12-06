@@ -56,7 +56,7 @@ function artistLine(meta: AlbumMeta | null): string {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
+    <section class="page pb-6">
       <DetailHeader
         :cover-url="album?.coverUrl"
         :title="album?.title || ''"
@@ -78,9 +78,3 @@ function artistLine(meta: AlbumMeta | null): string {
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-</style>

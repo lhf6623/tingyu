@@ -361,3 +361,13 @@ input {
     transform: rotate(360deg);
   }
 }
+
+/* 启动页的不定长进度条 */
+@keyframes boot-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

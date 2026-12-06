@@ -48,7 +48,7 @@ function play(_track: Track, index: number) {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
+    <section class="page pb-6">
       <DetailHeader
         v-if="feed"
         :covers="covers"
@@ -60,7 +60,7 @@ function play(_track: Track, index: number) {
         @play-all="playAll"
       />
 
-      <div v-if="!feed" class="state">
+      <div v-if="!feed" class="flex flex-col items-start gap-2.5 py-10 text-sm text-faint">
         <p v-if="loading">正在为你生成今日推荐…</p>
         <template v-else>
           <p>今日推荐暂时不可用。</p>
@@ -78,19 +78,3 @@ function play(_track: Track, index: number) {
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-.state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 40px 0;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-</style>
