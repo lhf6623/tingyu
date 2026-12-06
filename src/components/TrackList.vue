@@ -144,31 +144,67 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("blur", closeMenu);
 });
+
+const isCurrent = (track: Track) => props.currentId === track.id;
+const isLoading = (track: Track) => player.isLoadingTrack(track.id);
+const isPlaying = (track: Track) => isCurrent(track) && state.playing;
+
+function rowClass(track: Track): string {
+  return isCurrent(track) ? "bg-row-active" : "hover:bg-surface";
+}
+
+function titleClass(track: Track): string {
+  return isCurrent(track) ? "font-semibold text-accent" : "";
+}
+
+function subClass(track: Track): string {
+  return isCurrent(track) ? "text-muted" : "text-faint";
+}
+
+/** 播放中的封面留一层薄暗；hover 或当前曲目暂停时压满。 */
+function veilClass(track: Track): string {
+  if (isLoading(track)) return "opacity-100";
+  if (isPlaying(track)) return "opacity-35 group-hover:opacity-100";
+  if (isCurrent(track)) return "opacity-100";
+  return "opacity-0 group-hover:opacity-100";
+}
+
+function playClass(track: Track): string {
+  if (isCurrent(track)) return state.playing ? "opacity-0" : "opacity-100";
+  return "opacity-0 group-hover:opacity-100";
+}
+
+function favClass(track: Track): string {
+  const favorite = library.isFavorite(track);
+  const color = favorite ? "text-accent" : "text-faint";
+  // 已收藏常驻；未收藏只在 hover 整行时出现；请求中压暗，但 hover 仍恢复。
+  if (pending.value.has(track.id)) return `${color} opacity-40 group-hover:opacity-100`;
+  if (favorite) return `${color} opacity-100`;
+  return `${color} opacity-0 group-hover:opacity-100`;
+}
 </script>
 
 <template>
-  <div v-if="loading" class="hint">加载中…</div>
-  <div v-else-if="!tracks.length" class="hint">{{ emptyText }}</div>
-  <div v-else class="list" :class="{ dense }">
+  <div v-if="loading" class="py-7 text-center text-sm text-faint">加载中…</div>
+  <div v-else-if="!tracks.length" class="py-7 text-center text-sm text-faint">{{ emptyText }}</div>
+  <div v-else class="flex flex-col">
     <div
       v-for="(track, index) in tracks"
       :key="`${track.id}-${index}`"
-      class="row"
-      :class="{ active: currentId === track.id }"
+      class="group track-row pl-2 pr-3 text-left"
+      :class="[dense ? 'py-1.5' : 'py-2', rowClass(track)]"
       @dblclick="coverAction(track, index)"
       @contextmenu="openMenu(track, $event)"
     >
-      <span v-if="showIndex" class="idx">{{ index + 1 }}</span>
+      <span v-if="showIndex" class="w-[26px] flex-none select-none text-right text-xs tabular-nums text-faint">
+        {{ index + 1 }}
+      </span>
       <button
-        class="cover-btn"
-        :class="{
-          current: currentId === track.id,
-          playing: currentId === track.id && state.playing,
-          loading: player.isLoadingTrack(track.id),
-        }"
+        class="group/cover track-cover-btn"
+        :class="dense ? 'h-7 w-7' : 'h-8 w-8'"
         :title="
-          currentId === track.id
-            ? player.isLoadingTrack(track.id)
+          isCurrent(track)
+            ? isLoading(track)
               ? '正在加载…'
               : state.playing
                 ? '暂停'
@@ -178,39 +214,74 @@ onBeforeUnmount(() => {
         @click.stop="onCoverClick(track, index)"
         @dblclick.stop
       >
-        <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
-        <span v-else class="cover placeholder"><Icon name="note" :size="15" /></span>
-        <span class="veil" />
-        <span v-if="player.isLoadingTrack(track.id)" class="row-loading">
-          <span class="play-loading"><i /><i /><i /></span>
+        <img
+          v-if="track.coverUrl"
+          class="track-cover bg-surface"
+          :src="track.coverUrl"
+          alt=""
+          loading="lazy"
+        />
+        <span
+          v-else
+          class="track-cover-placeholder"
+        >
+          <Icon name="note" :size="15" />
         </span>
-        <span v-else-if="currentId === track.id && state.playing" class="eq"><i /><i /><i /></span>
-        <span class="play"><Icon name="play" :size="16" /></span>
-        <span class="pause"><Icon name="pause" :size="16" /></span>
+        <span
+          class="pointer-events-none absolute inset-0 bg-veil transition-opacity duration-150"
+          :class="veilClass(track)"
+        />
+        <span v-if="isLoading(track)" class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media">
+          <span class="play-loading h-3"><i /><i /><i /></span>
+        </span>
+        <span
+          v-else-if="isPlaying(track)"
+          class="absolute inset-0 flex items-end justify-center gap-0.5 pb-2 group-hover:opacity-0"
+        >
+          <i class="eq-bar h-3 bg-on-media" />
+          <i class="eq-bar h-2 bg-on-media" style="animation-delay: -0.55s" />
+          <i class="eq-bar h-[10px] bg-on-media" style="animation-delay: -0.28s" />
+        </span>
+        <template v-if="!isLoading(track)">
+          <span
+            class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media"
+            :class="playClass(track)"
+          >
+            <Icon name="play" :size="16" />
+          </span>
+          <span
+            v-if="isPlaying(track)"
+            class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media opacity-0 group-hover:opacity-100"
+          >
+            <Icon name="pause" :size="16" />
+          </span>
+        </template>
       </button>
-      <span class="meta">
-        <span class="title ellipsis">{{ track.title }}</span>
-        <span class="sub ellipsis">
+      <span class="track-meta">
+        <span class="text-base ellipsis" :class="titleClass(track)">{{ track.title }}</span>
+        <span class="text-xs ellipsis" :class="subClass(track)">
           <template v-if="track.artists.length">
             <template v-for="(artist, at) in track.artists" :key="artist.id ?? at">
-              <span v-if="at" class="sep"> / </span>
+              <span v-if="at" class="text-faint"> / </span>
               <span
-                :class="{ link: props.linkArtists && !!artist.id }"
+                :class="props.linkArtists && artist.id ? 'hover:text-ink hover:underline' : ''"
                 @click="openArtist(artist, $event)"
                 @dblclick.stop
-              >{{
-                artist.name
-              }}</span>
+              >{{ artist.name }}</span>
             </template>
           </template>
           <template v-else>未知艺人</template>
         </span>
       </span>
-      <span v-if="showAlbum" class="album ellipsis">{{ track.album?.title ?? "" }}</span>
-      <span v-if="showDuration" class="dur">{{ formatDuration(track.durationSeconds) }}</span>
+      <span v-if="showAlbum" class="w-[170px] flex-none text-xs text-faint ellipsis">
+        {{ track.album?.title ?? "" }}
+      </span>
+      <span v-if="showDuration" class="w-[42px] flex-none text-right text-xs tabular-nums text-faint">
+        {{ formatDuration(track.durationSeconds) }}
+      </span>
       <button
-        class="fav"
-        :class="{ on: library.isFavorite(track), busy: pending.has(track.id) }"
+        class="flex w-[22px] flex-none items-center justify-center"
+        :class="favClass(track)"
         title="收藏 / 取消收藏"
         @click.stop="toggleFavorite(track)"
         @dblclick.stop
@@ -219,293 +290,21 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div v-if="menu" class="ctx" :style="{ left: menu.x + 'px', top: menu.y + 'px' }">
-      <button @click="queueNext">下一首播放</button>
-      <button v-if="!menuTrackInQueue" @click="queueAppend">加入队列</button>
+    <div
+      v-if="menu"
+      class="fixed z-40 flex min-w-[124px] flex-col rounded-lg bg-panel p-1 shadow-pop"
+      :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
+    >
+      <button class="rounded-sm px-2.5 py-1.5 text-left text-sm text-ink hover:bg-surface" @click="queueNext">
+        下一首播放
+      </button>
+      <button
+        v-if="!menuTrackInQueue"
+        class="rounded-sm px-2.5 py-1.5 text-left text-sm text-ink hover:bg-surface"
+        @click="queueAppend"
+      >
+        加入队列
+      </button>
     </div>
   </div>
 </template>
-
-<style scoped>
-.list {
-  display: flex;
-  flex-direction: column;
-}
-
-/* 行与行之间靠留白和 hover 色块区分，不再逐行画分隔线 */
-.row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px 9px 8px;
-  border-radius: var(--r-md);
-  text-align: left;
-  width: 100%;
-}
-
-.dense .row {
-  padding: 7px 12px 7px 8px;
-}
-
-/* 开发用的行号列：定宽 + 等宽数字，条数一眼能对齐 */
-.idx {
-  width: 26px;
-  flex: none;
-  text-align: right;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  user-select: none;
-}
-
-.row:hover {
-  background: var(--surface);
-}
-
-/* 当前曲目整行染色，扫一眼就能定位，不只靠标题颜色 */
-.row.active {
-  background: var(--surface);
-  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
-}
-
-.row.active .title {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.row.active .sub {
-  color: var(--muted);
-}
-
-/* 封面本身就是播放键：非当前曲目 hover 出播放，当前曲目常驻状态、hover 出暂停 */
-.cover-btn {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  padding: 0;
-  border-radius: var(--r-sm);
-  overflow: hidden;
-  cursor: pointer;
-}
-
-.dense .cover-btn {
-  width: 28px;
-  height: 28px;
-}
-
-.cover {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  object-fit: cover;
-}
-
-.cover.placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--faint);
-}
-
-.veil,
-.cover-btn .eq,
-.play,
-.pause {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.veil {
-  background: var(--veil);
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-/* 播放中的封面保持一层薄暗，白色彩条在浅色封面上也看得清 */
-.cover-btn.playing .veil {
-  opacity: 0.35;
-}
-
-.cover-btn:hover .veil,
-.cover-btn.current:not(.playing) .veil {
-  opacity: 1;
-}
-
-.cover-btn .eq {
-  align-items: flex-end;
-  gap: 2px;
-  padding-bottom: 8px;
-}
-
-.cover-btn .eq i {
-  width: 2px;
-  height: 12px;
-  border-radius: 1px;
-  background: var(--on-media);
-  transform-origin: bottom;
-  animation: eq-bounce 0.9s ease-in-out infinite alternate;
-}
-
-.cover-btn .eq i:nth-child(2) {
-  height: 8px;
-  animation-delay: -0.55s;
-}
-
-.cover-btn .eq i:nth-child(3) {
-  height: 10px;
-  animation-delay: -0.28s;
-}
-
-@keyframes eq-bounce {
-  from { transform: scaleY(0.3); }
-  to { transform: scaleY(1); }
-}
-
-.play,
-.pause {
-  color: var(--on-media);
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.cover-btn:hover .play,
-.cover-btn.current:not(.playing) .play {
-  opacity: 1;
-}
-
-.cover-btn.playing:hover .pause {
-  opacity: 1;
-}
-
-.cover-btn.playing:hover .eq,
-.cover-btn.playing:hover .play {
-  opacity: 0;
-}
-
-/* 取流中：压一层暗底显示音条，播放/暂停/均衡器全部让位 */
-.cover-btn.loading .play,
-.cover-btn.loading .pause,
-.cover-btn.loading .eq {
-  display: none;
-}
-
-.cover-btn.loading .veil {
-  opacity: 1;
-}
-
-.row-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-media);
-  pointer-events: none;
-}
-
-.row-loading .play-loading {
-  height: 12px;
-}
-
-.meta {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.title {
-  font-size: var(--fs-base);
-}
-
-.sub {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.sep {
-  color: var(--faint);
-}
-
-.link:hover {
-  color: var(--text);
-  text-decoration: underline;
-}
-
-.album {
-  width: 170px;
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.dur {
-  width: 42px;
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.fav {
-  width: 22px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--faint);
-  opacity: 0;
-}
-
-.row:hover .fav,
-.fav.on {
-  opacity: 1;
-}
-
-.fav.on {
-  color: var(--accent);
-}
-
-.fav.busy {
-  opacity: 0.4;
-}
-
-.hint {
-  padding: 28px 0;
-  text-align: center;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.ctx {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  min-width: 124px;
-  padding: 4px;
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-  border-radius: var(--r-lg);
-}
-
-.ctx button {
-  font-size: var(--fs-sm);
-  color: var(--text);
-  text-align: left;
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-}
-
-.ctx button:hover {
-  background: var(--surface);
-}
-</style>

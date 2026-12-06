@@ -11,33 +11,38 @@ function onPlayClick(index: number) {
   if (index === state.cursor) void player.toggle();
   else player.selectAt(index);
 }
+
+const isCurrent = (index: number) => index === state.cursor;
+const isLoading = (index: number) => index === state.cursor && state.buffering;
+const isPlaying = (index: number) => index === state.cursor && state.playing;
 </script>
 
 <template>
-  <div v-if="!state.queue.length" class="empty">队列是空的。在列表里点一首歌就会把它所在的整张列表放进来。</div>
+  <div
+    v-if="!state.queue.length"
+    class="px-5 py-8 text-center text-sm leading-[1.7] text-faint"
+  >
+    队列是空的。在列表里点一首歌就会把它所在的整张列表放进来。
+  </div>
 
   <template v-else>
-    <div class="bar">
-      <span class="count">{{ state.queue.length }} 首</span>
-      <button class="clear" @click="player.clearQueue()">清空</button>
+    <div class="flex items-center justify-between px-5 pt-1.5 pb-2">
+      <span class="text-xs text-faint">{{ state.queue.length }} 首</span>
+      <button class="text-xs text-faint hover:text-danger" @click="player.clearQueue()">清空</button>
     </div>
-    <div class="rows">
+    <div class="flex-1 overflow-y-auto px-3 pb-6">
       <div
         v-for="(track, index) in state.queue"
         :key="`${track.id}-${index}`"
-        class="row"
-        :class="{ active: index === state.cursor }"
+        class="group flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5"
+        :class="isCurrent(index) ? 'bg-row-active' : 'hover:bg-panel'"
         @click="onPlayClick(index)"
       >
         <button
-          class="ctrl"
-          :class="{
-            current: index === state.cursor,
-            playing: index === state.cursor && state.playing,
-            loading: index === state.cursor && state.buffering,
-          }"
+          class="relative flex h-[18px] w-[18px] flex-none items-center justify-center p-0"
+          :class="isCurrent(index) ? 'text-accent' : 'text-muted'"
           :title="
-            index === state.cursor
+            isCurrent(index)
               ? state.buffering
                 ? '正在加载…'
                 : state.playing
@@ -47,209 +52,53 @@ function onPlayClick(index: number) {
           "
           @click.stop="onPlayClick(index)"
         >
-          <span v-if="index === state.cursor && state.buffering" class="play-loading">
-            <i /><i /><i />
+          <span v-if="isLoading(index)" class="play-loading h-[11px]"><i /><i /><i /></span>
+          <span
+            v-else-if="isPlaying(index)"
+            class="flex h-[11px] items-end justify-center gap-0.5 group-hover:opacity-0"
+          >
+            <i class="eq-bar h-full bg-accent" />
+            <i class="eq-bar h-[65%] bg-accent" style="animation-delay: -0.55s" />
+            <i class="eq-bar h-[82%] bg-accent" style="animation-delay: -0.28s" />
           </span>
-          <span v-else-if="index === state.cursor && state.playing" class="eq"><i /><i /><i /></span>
-          <span class="play"><Icon name="play" :size="12" /></span>
-          <span class="pause"><Icon name="pause" :size="12" /></span>
+          <template v-if="!isLoading(index)">
+            <span
+              class="absolute inset-0 flex items-center justify-center"
+              :class="
+                isPlaying(index)
+                  ? 'opacity-0'
+                  : isCurrent(index)
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100'
+              "
+            >
+              <Icon name="play" :size="12" />
+            </span>
+            <span
+              v-if="isPlaying(index)"
+              class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100"
+            >
+              <Icon name="pause" :size="12" />
+            </span>
+          </template>
         </button>
-        <span class="meta">
-          <span class="title ellipsis">{{ track.title }}</span>
-          <span class="sub ellipsis">{{ artistText(track) || "未知艺人" }}</span>
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="text-sm ellipsis" :class="isCurrent(index) ? 'font-semibold text-accent' : ''">
+            {{ track.title }}
+          </span>
+          <span class="text-xs ellipsis" :class="isCurrent(index) ? 'text-muted' : 'text-faint'">
+            {{ artistText(track) || "未知艺人" }}
+          </span>
         </span>
-        <span class="dur">{{ formatDuration(track.durationSeconds) }}</span>
-        <button class="del" title="从队列移除" @click.stop="player.removeAt(index)">
+        <span class="text-xs tabular-nums text-faint">{{ formatDuration(track.durationSeconds) }}</span>
+        <button
+          class="track-del"
+          title="从队列移除"
+          @click.stop="player.removeAt(index)"
+        >
           <Icon name="close" :size="13" />
         </button>
       </div>
     </div>
   </template>
 </template>
-
-<style scoped>
-.bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 20px 8px;
-}
-
-.count {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.clear {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.clear:hover {
-  color: var(--danger);
-}
-
-.rows {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 12px 24px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-
-.row:hover {
-  background: var(--bg);
-}
-
-.row.active {
-  background: var(--surface);
-  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
-}
-
-.row.active .title {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-/* 队列没有封面，用小控制位承接同一套播放/暂停/当前状态语义 */
-.ctrl {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex: none;
-  padding: 0;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.ctrl.current {
-  color: var(--accent);
-}
-
-.ctrl .eq {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 2px;
-  height: 11px;
-}
-
-.ctrl .eq i {
-  width: 2px;
-  height: 100%;
-  border-radius: 1px;
-  background: var(--accent);
-  transform-origin: bottom;
-  animation: eq-bounce 0.9s ease-in-out infinite alternate;
-}
-
-.ctrl .eq i:nth-child(2) {
-  height: 65%;
-  animation-delay: -0.55s;
-}
-
-.ctrl .eq i:nth-child(3) {
-  height: 82%;
-  animation-delay: -0.28s;
-}
-
-@keyframes eq-bounce {
-  from { transform: scaleY(0.3); }
-  to { transform: scaleY(1); }
-}
-
-.ctrl .play,
-.ctrl .pause {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-}
-
-.row:hover .ctrl .play,
-.ctrl.current:not(.playing) .play {
-  opacity: 1;
-}
-
-.row:hover .ctrl.playing .pause {
-  opacity: 1;
-}
-
-.row:hover .ctrl.playing .eq,
-.ctrl.playing:hover .play {
-  opacity: 0;
-}
-
-/* 取流中：音条顶上，播放/暂停/均衡器让位 */
-.ctrl.loading .eq,
-.ctrl.loading .play,
-.ctrl.loading .pause {
-  display: none;
-}
-
-.ctrl .play-loading {
-  height: 11px;
-}
-
-.meta {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.title {
-  font-size: var(--fs-sm);
-}
-
-.sub {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.dur {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.del {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: var(--r-sm);
-  color: var(--faint);
-  opacity: 0;
-}
-
-.row:hover .del {
-  opacity: 1;
-}
-
-.del:hover {
-  color: var(--danger);
-  background: var(--bg);
-}
-
-.empty {
-  padding: 32px 20px;
-  font-size: var(--fs-sm);
-  line-height: 1.7;
-  color: var(--faint);
-  text-align: center;
-}
-</style>

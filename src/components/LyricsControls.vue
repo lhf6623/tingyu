@@ -51,36 +51,55 @@ function onVolume(event: Event) {
 </script>
 
 <template>
-  <div class="transport">
-    <div class="seek-row">
-      <span class="time">{{ maskDuration(state.position * 1000) }}</span>
+  <div class="flex-none">
+    <div class="flex items-center gap-3.5">
+      <span class="w-[38px] flex-none text-center text-xs tabular-nums tracking-[0.02em] text-muted">
+        {{ maskDuration(state.position * 1000) }}
+      </span>
       <div
         ref="seekBar"
-        class="seek"
-        :class="{ dragging }"
+        class="group relative flex h-[18px] flex-1 cursor-pointer touch-none items-center"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
       >
-        <div class="rail" />
-        <div class="fill" :style="{ width: progress * 100 + '%' }" />
-        <div class="knob" :style="{ left: progress * 100 + '%' }" />
+        <div class="absolute left-0 right-0 h-0.5 rounded-pill bg-line" />
+        <div
+          class="absolute left-0 h-0.5 rounded-pill bg-[var(--lyrics-accent,var(--accent))] transition-[background-color] duration-500"
+          :style="{ width: progress * 100 + '%' }"
+        />
+        <div
+          class="absolute -ml-[4.5px] h-[9px] w-[9px] rounded-full bg-[var(--lyrics-accent,var(--accent))] transition-[opacity,background-color] duration-150"
+          :class="dragging ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'"
+          :style="{ left: progress * 100 + '%' }"
+        />
       </div>
-      <span class="time">{{ maskDuration(state.duration * 1000) }}</span>
+      <span class="w-[38px] flex-none text-center text-xs tabular-nums tracking-[0.02em] text-muted">
+        {{ maskDuration(state.duration * 1000) }}
+      </span>
     </div>
 
-    <div class="keys">
-      <button class="ghost" :title="modeLabel" @click="player.cycleMode()">
+    <div class="mt-1.5 flex items-center justify-center gap-5.5">
+      <button
+        class="flex h-7 w-7 items-center justify-center rounded-sm text-muted hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lyrics-accent,var(--accent))]"
+        :title="modeLabel"
+        @click="player.cycleMode()"
+      >
         <Icon :name="modeIcon" :size="17" />
       </button>
 
-      <button class="step" title="上一首" :disabled="!current" @click="player.previous()">
+      <button
+        class="flex h-[34px] w-[34px] items-center justify-center rounded-full text-muted enabled:hover:bg-surface enabled:hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lyrics-accent,var(--accent))]"
+        title="上一首"
+        :disabled="!current"
+        @click="player.previous()"
+      >
         <Icon name="prev" :size="22" />
       </button>
       <button
-        class="play"
-        :class="{ busy: state.buffering }"
+        class="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-[var(--lyrics-accent,var(--accent))] text-[var(--lyrics-accent-ink,var(--bg))] shadow-[0_10px_28px_color-mix(in_srgb,var(--lyrics-accent,var(--accent))_30%,transparent)] transition-[background-color,color,box-shadow] duration-500 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lyrics-accent,var(--accent))]"
+        :class="state.buffering ? 'pl-0' : 'pl-0.5'"
         :disabled="!current"
         :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
         @click="player.toggle()"
@@ -88,14 +107,19 @@ function onVolume(event: Event) {
         <span v-if="state.buffering" class="play-loading lg" aria-hidden="true"><i /><i /><i /></span>
         <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="24" />
       </button>
-      <button class="step" title="下一首" :disabled="!current" @click="player.next()">
+      <button
+        class="flex h-[34px] w-[34px] items-center justify-center rounded-full text-muted enabled:hover:bg-surface enabled:hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--lyrics-accent,var(--accent))]"
+        title="下一首"
+        :disabled="!current"
+        @click="player.next()"
+      >
         <Icon name="next" :size="22" />
       </button>
 
-      <div class="vol">
+      <div class="ml-1.5 flex items-center gap-2 text-muted">
         <Icon name="volume" :size="16" />
         <input
-          class="volume"
+          class="volume h-[3px] w-[76px] cursor-pointer appearance-none rounded-pill bg-line"
           type="range"
           min="0"
           max="100"
@@ -109,162 +133,9 @@ function onVolume(event: Event) {
 </template>
 
 <style scoped>
-.transport {
-  flex: none;
-}
-
-.seek-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.time {
-  flex: none;
-  width: 38px;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  letter-spacing: 0.02em;
-}
-
-.seek {
-  position: relative;
-  flex: 1;
-  height: 18px;
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.rail,
-.fill {
-  position: absolute;
-  left: 0;
-  height: 2px;
-  border-radius: var(--r-pill);
-}
-
-.rail {
-  right: 0;
-  background: var(--line-strong);
-}
-
-.fill {
-  background: var(--lyrics-accent, var(--accent));
-  transition: background-color 0.4s ease;
-}
-
-.knob {
-  position: absolute;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  border-radius: 50%;
-  background: var(--lyrics-accent, var(--accent));
-  opacity: 0;
-  transition:
-    opacity 0.12s ease,
-    background-color 0.4s ease;
-}
-
-.seek:hover .knob,
-.seek.dragging .knob {
-  opacity: 1;
-}
-
-/* 一条居中的控制带：模式 — 上一首 — 播放 — 下一首 — 音量，不往两边扯。 */
-.keys {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  margin-top: 6px;
-}
-
-.step {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  color: var(--muted);
-}
-
-.step:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.play {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  color: var(--lyrics-accent-ink, var(--bg));
-  background: var(--lyrics-accent, var(--accent));
-  padding-left: 2px;
-  box-shadow: 0 10px 28px color-mix(in srgb, var(--lyrics-accent, var(--accent)) 30%, transparent);
-  transition:
-    background-color 0.4s ease,
-    color 0.4s ease,
-    box-shadow 0.4s ease;
-}
-
-.play:disabled {
-  opacity: 0.4;
-}
-
-/* 转圈居中：播放三角才有那 2px 的视觉补偿。 */
-.play.busy {
-  padding-left: 0;
-}
-
-.play:focus-visible,
-.step:focus-visible,
-.ghost:focus-visible {
-  outline: 2px solid var(--lyrics-accent, var(--accent));
-  outline-offset: 2px;
-}
-
-.ghost {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-}
-
-.ghost:hover {
-  color: var(--text);
-}
-
-.vol {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: 6px;
-  color: var(--muted);
-}
-
 /* 和播放栏同一套自定义滑块：Mac 的 WKWebView 会按系统原生样式渲染 range
- * （accent-color 管不到轨道），只有 appearance:none + 自定义 thumb 才跨端一致。 */
-.volume {
-  width: 76px;
-  height: 3px;
-  appearance: none;
-  background: var(--line-strong);
-  border-radius: var(--r-pill);
-  cursor: pointer;
-}
-
+ * （accent-color 管不到轨道），只有 appearance:none + 自定义 thumb 才跨端一致。
+ * 除伪元素外都已走工具类。 */
 .volume::-webkit-slider-thumb {
   appearance: none;
   width: 9px;

@@ -248,15 +248,23 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="root"
-    class="scroll-area"
+    class="scroll-area relative flex min-h-0 min-w-0 flex-col"
     @pointerenter="onPointerEnter"
     @pointerleave="onPointerLeave"
   >
     <slot />
 
-    <div class="sa-rail" :class="{ on: visible, drag: dragging }" aria-hidden="true">
+    <div
+      class="sa-rail pointer-events-none absolute inset-y-0 right-0 z-20 w-2.5 transition-opacity duration-150"
+      :class="visible ? 'opacity-100' : 'opacity-0'"
+      aria-hidden="true"
+    >
       <div
-        class="sa-thumb"
+        class="sa-thumb absolute left-[3px] w-1 rounded-pill transition-colors duration-150 will-change-transform"
+        :class="[
+          visible ? 'pointer-events-auto' : 'pointer-events-none',
+          dragging ? 'bg-scroll-thumb-hover' : 'bg-scroll-thumb hover:bg-scroll-thumb-hover',
+        ]"
         :style="{ height: `${thumbHeight}px`, transform: `translateY(${thumbTop}px)` }"
         @pointerdown="onThumbDown"
         @pointermove="onThumbMove"
@@ -269,56 +277,9 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
-.scroll-area {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-/* 10px 宽的可交互区域，和原生滚动条同宽；没显形时完全不吃指针事件。 */
-.sa-rail {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  /* 低于播放队列抽屉（25）：抽屉盖住页面右缘时，滚动条不能浮在抽屉上面。 */
-  z-index: 20;
-  width: 10px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.16s ease;
-}
-
-.sa-rail.on {
-  opacity: 1;
-}
-
-.sa-thumb {
-  position: absolute;
-  left: 3px;
-  width: 4px;
-  border-radius: var(--r-pill);
-  background: var(--scroll-thumb);
-  pointer-events: none;
-  transition: background-color 0.13s ease;
-  will-change: transform;
-}
-
-/* 只有显形的滑块才接指针：隐藏时不能挡住下面内容的点击。 */
-.sa-rail.on .sa-thumb {
-  pointer-events: auto;
-}
-
-.sa-thumb:hover,
-.sa-rail.drag .sa-thumb {
-  background: var(--scroll-thumb-hover);
-}
-</style>
-
 <style>
+/* 滑块的定位/尺寸已经走工具类；原生滚动条的伪元素只能留在这里。
+ * 10px 槽位和 z-index 20（低于队列抽屉的 25）由模板上的 w-2.5 / z-20 保证。 */
 /* 原生滚动条保留 10px 槽位（内容宽度和改造前一致），整条透明；
  * 自绘滑块浮在同一位置。只作用在 ScrollArea 的直接子元素上，不碰嵌套滚动区。 */
 .scroll-area > :not(.sa-rail) {

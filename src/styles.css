@@ -156,6 +156,8 @@ html[data-theme="dark"][data-accent="amber"] {
   --scrim: rgba(20, 18, 14, 0.62);
   --scrim-strong: rgba(20, 18, 14, 0.82);
   --veil: rgba(0, 0, 0, 0.45);
+  /* 当前曲目整行染色：列表、队列、侧栏共用同一档强调色叠层 */
+  --row-active: color-mix(in srgb, var(--accent) 9%, var(--bg));
 }
 
 * {
@@ -327,6 +329,28 @@ input {
   }
   50% {
     transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* 播放中音条（列表封面 / 队列控制位 / 侧栏歌单封面）：三根条共用一套节奏 */
+@keyframes eq-bounce {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* 右侧队列抽屉入场 */
+@keyframes drawer-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
     opacity: 1;
   }
 }

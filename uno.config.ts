@@ -29,6 +29,9 @@ export default defineConfig({
       scrim: "var(--scrim)",
       "scrim-strong": "var(--scrim-strong)",
       veil: "var(--veil)",
+      "row-active": "var(--row-active)",
+      "scroll-thumb": "var(--scroll-thumb)",
+      "scroll-thumb-hover": "var(--scroll-thumb-hover)",
     },
     borderRadius: {
       xs: "var(--r-xs)",
@@ -66,5 +69,19 @@ export default defineConfig({
       "inline-flex items-center gap-1.5 flex-none text-sm text-panel bg-ink rounded-md px-3.5 py-1.5 transition-opacity enabled:hover:opacity-85 disabled:opacity-40 disabled:cursor-not-allowed",
     "btn-ghost":
       "inline-flex items-center gap-1 flex-none text-sm text-muted bg-surface rounded-sm px-3 py-1.5 transition-colors enabled:hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed",
+
+    // 列表 / 队列行里的公共构件（TrackList、QueuePane、QueueBody）。
+    // group / group-cover 这种标记类必须留在模板上，shortcut 里不会写进 DOM。
+    "track-row": "flex w-full items-center gap-3 rounded-md",
+    "track-cover-btn": "relative flex-none overflow-hidden rounded-sm p-0",
+    "track-cover":
+      "block h-full w-full rounded-sm object-cover transition-transform duration-150 group-hover/cover:scale-[1.09]",
+    "track-cover-placeholder":
+      "flex h-full w-full items-center justify-center rounded-sm bg-surface text-faint transition-transform duration-150 group-hover/cover:scale-[1.09]",
+    "track-meta": "flex min-w-0 flex-1 flex-col",
+    "track-del":
+      "flex h-[18px] w-[18px] flex-none items-center justify-center rounded-sm text-faint opacity-0 group-hover:opacity-100 hover:bg-panel hover:text-danger",
+    "eq-bar":
+      "block w-0.5 origin-bottom rounded-[1px] animate-[eq-bounce_0.9s_ease-in-out_infinite_alternate]",
   },
 });
