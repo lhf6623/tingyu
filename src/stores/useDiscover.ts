@@ -38,6 +38,18 @@ function msUntilTomorrow(): number {
   return Math.max(1_000, next.getTime() - now.getTime());
 }
 
+/**
+ * 今日推荐封面 2×2 拼贴素材：取前四首有封面的歌，缺位留空用底色补，避免拼贴缺角。
+ * 发现页 hero 和今日推荐详情页用的是同一份，两处必须一致。
+ */
+export function dailyCovers(feed: DiscoverFeed | null): string[] {
+  const covers = (feed?.daily.tracks ?? [])
+    .map((track) => track.coverUrl)
+    .filter((url): url is string => Boolean(url))
+    .slice(0, 4);
+  return Array.from({ length: 4 }, (_, at) => covers[at] ?? "");
+}
+
 export function useDiscover() {
   const toast = useToast();
 

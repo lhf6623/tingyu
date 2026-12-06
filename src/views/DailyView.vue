@@ -2,8 +2,8 @@
 import { computed, onActivated, onMounted } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
-import type { Track } from "../api";
-import { useDiscover } from "../stores/useDiscover";
+import { useListPlayback } from "../composables/useListPlayback";
+import { dailyCovers, useDiscover } from "../stores/useDiscover";
 import { usePlayer } from "../stores/usePlayer";
 import ScrollArea from "../components/ScrollArea.vue";
 
@@ -17,14 +17,8 @@ const tracks = computed(() => feed.value?.daily.tracks ?? []);
 const day = computed(() => feed.value?.daily.day ?? "");
 const source = computed(() => feed.value?.daily.source);
 
-/** 2×2 拼贴：取有封面的前 4 首，和发现页 hero 上那块一致，只是放大到 96。 */
-const covers = computed(() => {
-  const list = tracks.value
-    .map((track) => track.coverUrl)
-    .filter((url): url is string => Boolean(url))
-    .slice(0, 4);
-  return Array.from({ length: 4 }, (_, at) => list[at] ?? "");
-});
+/** 2×2 拼贴：和发现页 hero 共用同一份素材，只是这里放大到 96。 */
+const covers = computed(() => dailyCovers(feed.value));
 
 const subtitle = computed(() => (day.value ? `Today · ${day.value}` : ""));
 const meta = computed(() => {
@@ -35,15 +29,10 @@ const meta = computed(() => {
 onMounted(() => void discover.ensure());
 onActivated(() => void discover.ensure());
 
-function playAll() {
-  if (tracks.value.length) {
-    player.playList(tracks.value, 0, { type: "discover", id: feedId.value });
-  }
-}
-
-function play(_track: Track, index: number) {
-  player.playList(tracks.value, index, { type: "discover", id: feedId.value });
-}
+const { play, playAll } = useListPlayback(() => tracks.value, () => ({
+  type: "discover",
+  id: feedId.value,
+}));
 </script>
 
 <template>

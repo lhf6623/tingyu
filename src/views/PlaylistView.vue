@@ -3,6 +3,7 @@ import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, isAuthError, type Playlist, type Track } from "../api";
+import { useListPlayback } from "../composables/useListPlayback";
 import { fetchPlaylistFirstPage } from "../composables/usePlaylistFirstPage";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
@@ -62,14 +63,7 @@ onBeforeUnmount(() => {
 // 带上来源：发现页的歌单卡片靠它显示「正在播放 / 已暂停」。
 // id 用「kind:id」复合：自建歌单与公开歌单的 id 空间不同，可能重号，只比 id 会串台。
 const source = computed(() => ({ type: "playlist" as const, id: `${props.kind}:${props.id}` }));
-
-function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0, source.value);
-}
-
-function play(track: Track, index: number) {
-  player.playList(tracks.value, index, source.value);
-}
+const { play, playAll } = useListPlayback(() => tracks.value, () => source.value);
 </script>
 
 <template>

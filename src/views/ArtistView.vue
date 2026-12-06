@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, type AlbumCard, type ArtistMeta, type Track } from "../api";
+import { useListPlayback } from "../composables/useListPlayback";
 import { usePlayer } from "../stores/usePlayer";
 import { sharedFirstPage } from "../composables/useFirstPage";
 import { useToast } from "../stores/useToast";
@@ -145,14 +146,7 @@ onActivated(() => {
 });
 
 const source = computed(() => ({ type: "artist" as const, id: props.id }));
-
-function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0, source.value);
-}
-
-function play(track: Track, index: number) {
-  player.playList(tracks.value, index, source.value);
-}
+const { play, playAll } = useListPlayback(() => tracks.value, () => source.value);
 
 function openAlbum(album: AlbumCard) {
   void router.push({ name: "album", params: { id: album.id } });

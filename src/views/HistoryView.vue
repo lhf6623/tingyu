@@ -3,6 +3,7 @@ import { onActivated, onMounted, ref } from "vue";
 import TrackList from "../components/TrackList.vue";
 import Icon from "../components/Icon.vue";
 import { api, errorText, type Track } from "../api";
+import { useListPlayback } from "../composables/useListPlayback";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
@@ -42,14 +43,7 @@ onActivated(() => {
 });
 
 const source = { type: "history" as const, id: "account" };
-
-function play(track: Track, index: number) {
-  player.playList(recent.value, index, source);
-}
-
-function playAll() {
-  if (recent.value.length) player.playList(recent.value, 0, source);
-}
+const { play, playAll } = useListPlayback(() => recent.value, () => source);
 </script>
 
 <template>

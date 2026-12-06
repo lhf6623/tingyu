@@ -308,14 +308,20 @@ export function artistText(track: Pick<Track, "artists">): string {
   return track.artists.map((a) => a.name).join(" / ");
 }
 
-export function formatDuration(seconds?: number): string {
-  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return "--:--";
-  const total = Math.floor(seconds);
+/** 秒数 → m:ss；两个时长格式化函数共用的那一段。 */
+function clock(totalSeconds: number): string {
+  const total = Math.floor(totalSeconds);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** 曲目时长（秒）；缺失或非法时给占位符，列表里不会出现 0:00 的假时长。 */
+export function formatDuration(seconds?: number): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return "--:--";
+  return clock(seconds);
+}
+
+/** 播放进度（毫秒）；负数 / 非法值按 0:00 处理，进度条和歌词页都读它。 */
 export function maskDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return "0:00";
-  const total = Math.floor(ms / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  return clock(ms / 1000);
 }

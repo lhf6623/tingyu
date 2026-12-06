@@ -4,6 +4,7 @@ import TrackList from "../components/TrackList.vue";
 import Icon from "../components/Icon.vue";
 import ListFooter from "../components/ListFooter.vue";
 import { api, errorText, type Track } from "../api";
+import { useListPlayback } from "../composables/useListPlayback";
 import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
@@ -77,14 +78,7 @@ watch(
 );
 
 const source = { type: "favorites" as const, id: "favorites" };
-
-function play(track: Track, index: number) {
-  player.playList(tracks.value, index, source);
-}
-
-function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0, source);
-}
+const { play, playAll } = useListPlayback(() => tracks.value, () => source);
 </script>
 
 <template>

@@ -4,7 +4,8 @@ import { useRouter } from "vue-router";
 import CoverGrid from "../components/CoverGrid.vue";
 import Icon from "../components/Icon.vue";
 import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "../api";
-import { useDiscover } from "../stores/useDiscover";
+import { useListPlayback } from "../composables/useListPlayback";
+import { dailyCovers, useDiscover } from "../stores/useDiscover";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
@@ -20,14 +21,8 @@ const { feed, feedId, loading } = discover;
 const daily = computed(() => feed.value?.daily.tracks ?? []);
 const dayText = computed(() => feed.value?.daily.day ?? "");
 
-/** hero 左侧的 2×2 封面拼贴：取有封面的前 4 首，缺位留空用底色补，不露破洞。 */
-const heroCovers = computed(() => {
-  const covers = daily.value
-    .map((track) => track.coverUrl)
-    .filter((url): url is string => Boolean(url))
-    .slice(0, 4);
-  return Array.from({ length: 4 }, (_, at) => covers[at] ?? "");
-});
+/** hero 左侧的 2×2 封面拼贴：和今日推荐详情页共用同一份素材。 */
+const heroCovers = computed(() => dailyCovers(feed.value));
 
 /**
  * 「正在听今日推荐」要同时满足：来源是 discover、且来源 id 就是当前这批 feed 的 id。
@@ -85,11 +80,7 @@ function reload() {
   void discover.load(true);
 }
 
-function playAll() {
-  if (daily.value.length) {
-    player.playList(daily.value, 0, { type: "discover", id: feedId.value });
-  }
-}
+const { playAll } = useListPlayback(() => daily.value, () => ({ type: "discover", id: feedId.value }));
 
 /** 卡片自己的播放状态：来源命中才显示「正在播放 / 已暂停」。
  *  来源 id 是「kind:id」复合键，发现页展示的都是公开歌单，只认 collected。 */

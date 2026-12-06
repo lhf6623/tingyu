@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, artistText, errorText, type AlbumMeta, type Track } from "../api";
+import { useListPlayback } from "../composables/useListPlayback";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
@@ -39,14 +40,7 @@ onMounted(() => void load());
 
 // 带上来源，发现页等处的卡片才知道「正在播的是这个专辑」。
 const source = computed(() => ({ type: "album" as const, id: props.id }));
-
-function playAll() {
-  if (tracks.value.length) player.playList(tracks.value, 0, source.value);
-}
-
-function play(track: Track, index: number) {
-  player.playList(tracks.value, index, source.value);
-}
+const { play, playAll } = useListPlayback(() => tracks.value, () => source.value);
 
 function artistLine(meta: AlbumMeta | null): string {
   if (!meta) return "";
