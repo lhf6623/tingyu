@@ -307,7 +307,7 @@ onMounted(() => void refreshCache());
 }
 
 .head h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 
@@ -320,7 +320,7 @@ onMounted(() => void refreshCache());
 }
 
 .group h3 {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--muted);
   margin-bottom: 6px;
@@ -334,11 +334,11 @@ onMounted(() => void refreshCache());
 }
 
 .label {
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 
 .value {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -359,7 +359,7 @@ onMounted(() => void refreshCache());
 }
 
 .segmented button {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
   padding: 3px 12px;
   border-radius: var(--r-sm);
@@ -403,7 +403,7 @@ onMounted(() => void refreshCache());
 
 .action,
 .danger {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   background: var(--bg);
   border-radius: var(--r-sm);
@@ -413,7 +413,7 @@ onMounted(() => void refreshCache());
 /* 键位帽：仿按键的浅底描边小方块，录制中用强调色提示在等输入。
  * 右侧「全局」开关复用窗口组的 switch 样式。 */
 .keycap {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   background: var(--bg);
   border: 1px solid var(--line-strong);
@@ -447,13 +447,13 @@ onMounted(() => void refreshCache());
 }
 
 .mini-label {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .bad-note {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--danger);
 }
 
@@ -496,7 +496,7 @@ onMounted(() => void refreshCache());
 
 .note {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.7;
   color: var(--faint);
 }

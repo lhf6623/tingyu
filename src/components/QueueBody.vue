@@ -76,12 +76,12 @@ function onPlayClick(index: number) {
 }
 
 .count {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .clear {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -211,16 +211,16 @@ function onPlayClick(index: number) {
 }
 
 .title {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .dur {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -247,7 +247,7 @@ function onPlayClick(index: number) {
 
 .empty {
   padding: 32px 20px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.7;
   color: var(--faint);
   text-align: center;

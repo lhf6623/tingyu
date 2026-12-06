@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
 .search input {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 
@@ -397,7 +397,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 4px 8px 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -451,22 +451,22 @@ onBeforeUnmount(() => {
 }
 
 .dd-title {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .dd-sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .dd-search {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
 .dd-empty {
   padding: 10px 8px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 

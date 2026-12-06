@@ -90,7 +90,7 @@ function play(_track: Track, index: number) {
   align-items: flex-start;
   gap: 10px;
   padding: 40px 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 </style>

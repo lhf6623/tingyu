@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
   width: 26px;
   flex: none;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   user-select: none;
@@ -323,7 +323,7 @@ onBeforeUnmount(() => {
 }
 
 .veil {
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--veil);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
   width: 2px;
   height: 12px;
   border-radius: 1px;
-  background: #fff;
+  background: var(--on-media);
   transform-origin: bottom;
   animation: eq-bounce 0.9s ease-in-out infinite alternate;
 }
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
 
 .play,
 .pause {
-  color: #fff;
+  color: var(--on-media);
   opacity: 0;
   transition: opacity 0.12s ease;
 }
@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--on-media);
   pointer-events: none;
 }
 
@@ -422,11 +422,11 @@ onBeforeUnmount(() => {
 }
 
 .title {
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 
 .sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -442,14 +442,14 @@ onBeforeUnmount(() => {
 .album {
   width: 170px;
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .dur {
   width: 42px;
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -481,7 +481,7 @@ onBeforeUnmount(() => {
 .hint {
   padding: 28px 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
 }
 
 .ctx button {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text);
   text-align: left;
   padding: 6px 10px;

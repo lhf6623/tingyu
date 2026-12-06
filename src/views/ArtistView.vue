@@ -248,7 +248,7 @@ onBeforeUnmount(() => seen.clear());
 .tab {
   position: relative;
   padding: 8px 2px 10px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--muted);
 }
 
@@ -277,13 +277,13 @@ onBeforeUnmount(() => seen.clear());
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .hint {
   padding: 24px 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
@@ -292,12 +292,12 @@ onBeforeUnmount(() => seen.clear());
   align-items: center;
   gap: 10px;
   padding: 24px 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
 .block-title {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--muted);
   margin: 26px 0 10px;
@@ -326,6 +326,6 @@ onBeforeUnmount(() => seen.clear());
 }
 
 .title {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 </style>

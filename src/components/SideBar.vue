@@ -265,7 +265,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   height: 36px;
   margin: 0 8px;
   padding: 0 10px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--muted);
   border-radius: var(--r-md);
   text-align: left;
@@ -294,7 +294,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   align-items: center;
   justify-content: space-between;
   padding: 18px 18px 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   flex: none;
 }
@@ -345,7 +345,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   margin: 0 8px;
   text-align: left;
   padding: 5px 10px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   border-radius: var(--r-sm);
   transition: background 0.13s ease, color 0.13s ease;
@@ -363,7 +363,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   object-fit: cover;
   background: var(--surface);
 }
@@ -390,8 +390,8 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 }
 
 .pitem .veil {
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.45);
+  border-radius: var(--r-xs);
+  background: var(--veil);
 }
 
 .pitem .eq {
@@ -401,7 +401,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 }
 
 .pitem .cover-loading {
-  color: #fff;
+  color: var(--on-media);
 }
 
 .pitem .cover-loading .play-loading {
@@ -412,7 +412,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   width: 2px;
   height: 7px;
   border-radius: 1px;
-  background: #fff;
+  background: var(--on-media);
   transform-origin: bottom;
   animation: sidebar-eq 0.9s ease-in-out infinite alternate;
 }
@@ -438,7 +438,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 
 .pitem .cover-pause,
 .pitem .cover-play {
-  color: #fff;
+  color: var(--on-media);
 }
 
 /* 20px 的封面上不同时叠两个图标：默认只有跳动条，hover 才露出暂停键。 */
@@ -474,7 +474,7 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 
 .pempty {
   padding: 6px 18px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -511,18 +511,18 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   border-radius: 50%;
   background: var(--text);
   color: var(--bg);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-variant-numeric: tabular-nums;
 }
 
 .avatar.big {
   width: 30px;
   height: 30px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .who {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -573,17 +573,17 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 }
 
 .account-name {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 
 .account-sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
 .account-action {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text);
   text-align: left;
   padding: 6px;

@@ -316,8 +316,8 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
+  background: var(--veil);
+  color: var(--on-media);
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -335,11 +335,11 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 }
 
 .title {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -459,7 +459,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 }
 
 .volume-num {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   width: 30px;
@@ -476,7 +476,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 }
 
 .time {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   flex: none;
@@ -533,7 +533,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 }
 
 .pill {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   background: var(--surface);
   border-radius: var(--r-sm);

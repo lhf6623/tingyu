@@ -147,12 +147,12 @@ function playAll() {
 }
 
 .head h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 
 .count {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
@@ -163,7 +163,7 @@ function playAll() {
 .more {
   display: block;
   margin: 18px auto 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -176,14 +176,14 @@ function playAll() {
   justify-content: center;
   align-items: center;
   min-height: 44px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
 .hint {
   margin-top: 14px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 </style>

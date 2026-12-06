@@ -117,7 +117,7 @@ function play(track: Track, index: number) {
   justify-content: center;
   align-items: center;
   min-height: 44px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 

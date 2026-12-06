@@ -152,14 +152,14 @@ onBeforeUnmount(() => {
 }
 
 .label {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--muted);
 }
 
 .num {
   margin-left: 5px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
 }
 
 .clear {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -263,7 +263,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 2px;
   padding-bottom: 8px;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--veil);
 }
 
 .eq.on {
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
   width: 2px;
   height: 100%;
   border-radius: 1px;
-  background: #fff;
+  background: var(--on-media);
   transform-origin: bottom;
   animation: eq-bounce 0.9s ease-in-out infinite alternate;
 }
@@ -302,8 +302,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
+  background: var(--veil);
+  color: var(--on-media);
   opacity: 0;
 }
 
@@ -328,11 +328,11 @@ onBeforeUnmount(() => {
 }
 
 .title {
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 .sub {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 

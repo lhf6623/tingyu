@@ -122,7 +122,7 @@ function onVolume(event: Event) {
 .time {
   flex: none;
   width: 38px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   text-align: center;

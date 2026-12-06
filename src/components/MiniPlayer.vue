@@ -263,10 +263,10 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 60;
-  border-radius: 18px;
+  border-radius: var(--r-xl);
   overflow: hidden;
   background: #1a1a1f;
-  color: #fff;
+  color: var(--on-media);
   user-select: none;
   /* --mini-tint 在 styles.css 里用 @property 注册成了 color，这里等封面
    * 取色回来时缓慢过渡，避免底色从深灰直接跳到封面主色。 */
@@ -328,8 +328,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.42);
+  color: var(--on-media);
+  background: var(--veil);
   opacity: 0;
   transition: opacity 0.14s ease;
 }
@@ -400,7 +400,7 @@ onBeforeUnmount(() => {
 }
 
 .title {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0.01em;
@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
 
 .sub {
   margin-top: 2px;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   line-height: 1.2;
   color: rgba(255, 255, 255, 0.56);
   font-variant-numeric: tabular-nums;
@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   color: rgba(255, 255, 255, 0.74);
   flex: none;
   transition:
@@ -450,11 +450,11 @@ onBeforeUnmount(() => {
 
 /* 收藏选中：实心白心和其它线性图标拉开，不再额外引入颜色。 */
 .icon-btn.fav.on {
-  color: #fff;
+  color: var(--on-media);
 }
 
 .icon-btn:hover {
-  color: #fff;
+  color: var(--on-media);
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -466,12 +466,12 @@ onBeforeUnmount(() => {
 .icon-btn.narrow {
   width: 24px;
   height: 24px;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   color: rgba(255, 255, 255, 0.5);
 }
 
 .icon-btn.narrow:hover {
-  color: #fff;
+  color: var(--on-media);
 }
 
 /* 播放键是整条里唯一的实心块：白底深色图标，和歌词页的白色控件保持同一套「反白」逻辑。 */
@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
   height: 32px;
   margin: 0 1px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--on-media);
   color: #17171a;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   transition: transform 0.14s ease;

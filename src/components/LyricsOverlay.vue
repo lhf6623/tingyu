@@ -436,7 +436,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   align-items: center;
   gap: 4px;
   height: 26px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text);
   padding: 0 9px 0 6px;
   border-radius: var(--r-sm);
@@ -485,7 +485,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 20px;
+  border-radius: var(--r-xl);
   background: rgba(255, 255, 255, 0.08);
   box-shadow:
     0 34px 70px rgba(0, 0, 0, 0.4),
@@ -499,7 +499,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 }
 
 .title {
-  font-size: clamp(22px, 2.3vw, 30px);
+  font-size: var(--fs-hero);
   font-weight: 500;
   line-height: 1.3;
   letter-spacing: 0.01em;
@@ -509,13 +509,13 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 
 .artists {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--muted);
 }
 
 .album {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
   word-break: break-word;
 }
@@ -569,7 +569,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 
 .line {
   padding: 12px 0;
-  font-size: 20px;
+  font-size: var(--fs-xl);
   line-height: 1.75;
   color: var(--muted);
   text-align: center;
@@ -592,7 +592,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 /* 词曲编曲这类署名没有时间戳，压小一档，不和歌词抢注意力。 */
 .line.meta {
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--faint);
 }
 
@@ -608,7 +608,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
 .translation {
   display: block;
   margin-top: 5px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 400;
   color: var(--faint);
 }
@@ -645,7 +645,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--faint);
   text-align: center;
 }
@@ -655,7 +655,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--faint);
 }
 </style>

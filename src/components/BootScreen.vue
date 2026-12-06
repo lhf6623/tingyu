@@ -65,7 +65,7 @@ import WindowBar from "./WindowBar.vue";
 }
 
 .label {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   letter-spacing: 1px;
   color: var(--faint);
 }

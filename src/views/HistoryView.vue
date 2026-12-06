@@ -106,12 +106,12 @@ function playAll() {
 }
 
 .head h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 500;
 }
 
 .count {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
@@ -120,7 +120,7 @@ function playAll() {
 }
 
 .source {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
   margin-bottom: 12px;
 }
@@ -130,7 +130,7 @@ function playAll() {
   justify-content: center;
   align-items: center;
   min-height: 44px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 

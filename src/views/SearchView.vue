@@ -89,14 +89,14 @@ function play(track: Track, index: number) {
 }
 
 .result-head h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
   font-weight: 500;
   min-width: 0;
 }
 
 .count {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 
@@ -105,7 +105,7 @@ function play(track: Track, index: number) {
   justify-content: center;
   align-items: center;
   min-height: 48px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 </style>

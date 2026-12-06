@@ -374,7 +374,7 @@ function openArtist(artist: DiscoverArtist) {
   align-items: flex-start;
   gap: 10px;
   padding: 40px 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--faint);
 }
 
@@ -444,20 +444,20 @@ function openArtist(artist: DiscoverArtist) {
 .sk-eyebrow {
   width: 92px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 .sk-heading {
   width: 168px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
 }
 
 .sk-sub {
   width: 246px;
   max-width: 100%;
   height: 10px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
 }
 
 .sk-actions {
@@ -484,7 +484,7 @@ function openArtist(artist: DiscoverArtist) {
 .sk-section {
   width: 64px;
   height: 12px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   margin: 22px 0 10px;
 }
 
@@ -510,13 +510,13 @@ function openArtist(artist: DiscoverArtist) {
 .sk-name {
   width: 72%;
   height: 10px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 .sk-meta {
   width: 38%;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 .sk-artists {
@@ -648,7 +648,7 @@ function openArtist(artist: DiscoverArtist) {
 
 .hero-text h2 {
   margin: 2px 0 6px;
-  font-size: 22px;
+  font-size: var(--fs-2xl);
   font-weight: 500;
   letter-spacing: -0.01em;
   transition: color 0.13s ease;
@@ -668,7 +668,7 @@ function openArtist(artist: DiscoverArtist) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.08em;
   color: var(--faint);
 }
@@ -708,7 +708,7 @@ function openArtist(artist: DiscoverArtist) {
 }
 
 .sub {
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
   max-width: 46ch;
 }
@@ -722,7 +722,7 @@ function openArtist(artist: DiscoverArtist) {
 
 .section {
   margin: 22px 0 10px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--muted);
 }
@@ -769,8 +769,8 @@ function openArtist(artist: DiscoverArtist) {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  color: #fff;
-  background: rgba(20, 18, 14, 0.62);
+  color: var(--on-media);
+  background: var(--scrim);
   opacity: 0;
   transition: opacity 0.13s ease, background 0.13s ease;
 }
@@ -782,7 +782,7 @@ function openArtist(artist: DiscoverArtist) {
 }
 
 .play:hover {
-  background: rgba(20, 18, 14, 0.82);
+  background: var(--scrim-strong);
 }
 
 .play.on {
@@ -821,12 +821,12 @@ small.live {
 
 .artist strong {
   max-width: 100%;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
 }
 
 .artist small {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--faint);
 }
 </style>

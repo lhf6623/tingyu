@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 3px;
   width: 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--scroll-thumb);
   pointer-events: none;
   transition: background-color 0.13s ease;

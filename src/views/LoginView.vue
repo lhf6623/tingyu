@@ -93,7 +93,7 @@ const { loggingIn, loginError, login } = useAuth();
 }
 
 .brand {
-  font-size: 25px;
+  font-size: var(--fs-3xl);
   font-weight: 600;
   letter-spacing: 5px;
   text-indent: 5px;
@@ -101,7 +101,7 @@ const { loggingIn, loginError, login } = useAuth();
 
 .slogan {
   margin-top: 7px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   letter-spacing: 1px;
   color: var(--faint);
 }
@@ -118,7 +118,7 @@ const { loggingIn, loginError, login } = useAuth();
 
 .desc {
   margin-top: 20px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   line-height: 1.7;
   color: var(--muted);
 }
@@ -136,7 +136,7 @@ const { loggingIn, loginError, login } = useAuth();
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
@@ -152,7 +152,7 @@ const { loggingIn, loginError, login } = useAuth();
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--bg);
   background: var(--text);
   border-radius: var(--r-md);
@@ -170,14 +170,14 @@ const { loggingIn, loginError, login } = useAuth();
 
 .error {
   margin-top: 14px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--danger);
 }
 
 .footnote {
   margin-top: 22px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--faint);
 }
