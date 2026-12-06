@@ -35,8 +35,24 @@ fn emit_player(app: &tauri::AppHandle, action: &str) {
     let _ = app.emit("tray-player", action);
 }
 
+/// 主窗口 / 迷你窗口其实是同一个窗口的两种形态：先让前端切尺寸，再显示/聚焦。
+///
+/// 直接 show 的话，从托盘唤起的会先是旧尺寸（比如 1100×720）再缩成 420×96，
+/// 肉眼能看到闪一下。这里等一小段让前端的 setSize 落定。前端没登录时没有监听，
+/// 延迟之后照常把窗口显示出来，菜单不会变成死键。
+fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
+    let _ = app.emit("tray-window", mode);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(160));
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || show_main(&app));
+    });
+}
+
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+    let show_main_item = MenuItem::with_id(app, "show-main", "显示主窗口", true, None::<&str>)?;
+    let show_mini_item = MenuItem::with_id(app, "show-mini", "显示迷你窗口", true, None::<&str>)?;
     let prev = MenuItem::with_id(app, "prev", "上一首", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "播放 / 暂停", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "next", "下一首", true, None::<&str>)?;
@@ -44,7 +60,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &show,
+            &show_main_item,
+            &show_mini_item,
             &PredefinedMenuItem::separator(app)?,
             &prev,
             &toggle,
@@ -59,7 +76,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
+            "show-main" => show_in_mode(app, "main"),
+            "show-mini" => show_in_mode(app, "mini"),
             "prev" => emit_player(app, "previous"),
             "toggle" => emit_player(app, "toggle"),
             "next" => emit_player(app, "next"),

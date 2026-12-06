@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { listen } from "@tauri-apps/api/event";
+import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRoute } from "vue-router";
 import LyricsOverlay from "../components/LyricsOverlay.vue";
 import MiniPlayer from "../components/MiniPlayer.vue";
@@ -25,11 +26,34 @@ const { isAuthenticated, accountLabel, expireTime, logout, relogin } = useAuth()
 const { version } = useCache();
 const player = usePlayer();
 const { state } = player;
-const { isMini } = useMini();
+const { isMini, enter: enterMiniMode, exit: exitMiniMode } = useMini();
 
 // 迷你条没有歌词页的位置：进来时收起，退出迷你也不会突然盖回来。
 watch(isMini, (on) => {
   if (on) player.closeLyrics();
+});
+
+/**
+ * 托盘菜单的「显示主窗口 / 显示迷你窗口」。
+ * 两个菜单项对应同一个窗口的两种形态：这里只切形态，真正的 show/聚焦由 Rust
+ * 在等尺寸切完之后执行，避免先闪一下旧尺寸。
+ */
+let unlistenTrayWindow: (() => void) | undefined;
+
+onMounted(async () => {
+  try {
+    unlistenTrayWindow = await listen<string>("tray-window", (event) => {
+      if (event.payload === "mini") void enterMiniMode();
+      else void exitMiniMode();
+    });
+  } catch {
+    // 浏览器预览没有事件总线：托盘菜单本来也用不了。
+  }
+});
+
+onBeforeUnmount(() => {
+  unlistenTrayWindow?.();
+  unlistenTrayWindow = undefined;
 });
 
 // 快捷键与托盘事件的接线跟着主界面走：登录页上没有它，看不见的播放器不会被驱动。
