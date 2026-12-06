@@ -63,6 +63,25 @@ const backgroundTransparencyPercent = computed(() =>
   Math.round((1 - lyricsSettings.backgroundOpacity) * 100),
 );
 
+/** 字号滑块的取值区间：模板的 min / max 和已填充比例都读这一份。 */
+const FONT_SIZE_MIN = 14;
+const FONT_SIZE_MAX = 40;
+
+const fontSizePercent = computed(
+  () => ((lyricsSettings.fontSize - FONT_SIZE_MIN) / (FONT_SIZE_MAX - FONT_SIZE_MIN)) * 100,
+);
+
+/**
+ * range 的已填充段用强调色：原生 range 没有「已填充」这个概念，
+ * 用一层左→右的渐变画出来，剩下的部分仍是发丝线的颜色。
+ */
+function rangeFill(percent: number): Record<string, string> {
+  const filled = Math.min(Math.max(percent, 0), 100);
+  return {
+    background: `linear-gradient(to right, var(--accent) ${filled}%, var(--line-strong) ${filled}%)`,
+  };
+}
+
 /**
  * 设置页里的迷你预览：皮肤变量和歌词窗共用 lyricsSurfaceVars，
  * 底纹 / 描边 / 文字阴影由 styles.css 的 .lyrics-surface 消费，改一处两边一致。
@@ -351,10 +370,11 @@ onMounted(() => void refreshCache());
                 <span class="text-xs tabular-nums text-faint">{{ lyricsSettings.fontSize }}px</span>
               </div>
               <input
-                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill bg-line"
+                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill"
+                :style="rangeFill(fontSizePercent)"
                 type="range"
-                min="14"
-                max="40"
+                :min="FONT_SIZE_MIN"
+                :max="FONT_SIZE_MAX"
                 step="1"
                 :value="lyricsSettings.fontSize"
                 aria-label="歌词字号"
@@ -400,7 +420,8 @@ onMounted(() => void refreshCache());
                 <span class="text-xs tabular-nums text-faint">{{ backgroundTransparencyPercent }}%</span>
               </div>
               <input
-                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill bg-line"
+                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill"
+                :style="rangeFill(backgroundTransparencyPercent)"
                 type="range"
                 min="0"
                 max="100"
@@ -850,7 +871,8 @@ onMounted(() => void refreshCache());
   pointer-events: none;
 }
 
-/* range 的 thumb 只能写伪元素；轨道高度沿用 bg-line。 */
+/* range 的 thumb 只能写伪元素；已填充段由模板上的渐变画成强调色，
+ * thumb 保持浅色——压在强调色上也一眼能找到。 */
 .lyrics-range::-webkit-slider-thumb {
   appearance: none;
   width: 11px;
