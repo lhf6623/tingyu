@@ -160,7 +160,7 @@ pnpm test                 # Rust 单测
 ```
 src/
   components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay MiniPlayer
-                 通用件：TrackList TrackCover ListFooter CoverGrid DetailHeader Icon ToastHost
+                 通用件：TrackList TrackCover Range ListFooter CoverGrid DetailHeader Icon ToastHost
                  滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现；触底发 load-more）
                  无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
                  启动：BootScreen

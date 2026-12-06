@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import Icon from "./Icon.vue";
+import Range from "./Range.vue";
 import { maskDuration } from "../api";
 import { useSeekBar } from "../composables/useSeekBar";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
@@ -22,8 +23,8 @@ const { bar, dragging, onPointerDown, onPointerMove, onPointerUp } = useSeekBar(
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
 
-function onVolume(event: Event) {
-  player.setVolume(Number((event.target as HTMLInputElement).value) / 100);
+function onVolumeValue(value: number) {
+  player.setVolume(value / 100);
 }
 </script>
 
@@ -95,14 +96,12 @@ function onVolume(event: Event) {
 
       <div class="ml-1.5 flex items-center gap-2 text-muted">
         <Icon name="volume" :size="16" />
-        <input
-          class="volume-slider h-[3px] w-[76px] cursor-pointer appearance-none rounded-pill bg-line"
-          type="range"
-          min="0"
-          max="100"
-          :value="Math.round(state.volume * 100)"
+        <Range
+          width="76px"
+          size="sm"
+          :model-value="Math.round(state.volume * 100)"
           aria-label="音量"
-          @input="onVolume"
+          @update:model-value="onVolumeValue"
         />
       </div>
     </div>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { api, errorText, type LyricDisplayMode, type LyricFontFamily, type LyricOrientation } from "../api";
 import Icon from "../components/Icon.vue";
+import Range from "../components/Range.vue";
 import { LYRIC_FONT_OPTIONS, lyricsSurfaceVars } from "../lyricsStyle";
 import { useAuth } from "../stores/useAuth";
 import { useCache } from "../stores/useCache";
@@ -63,23 +64,9 @@ const backgroundTransparencyPercent = computed(() =>
   Math.round((1 - lyricsSettings.backgroundOpacity) * 100),
 );
 
-/** 字号滑块的取值区间：模板的 min / max 和已填充比例都读这一份。 */
+/** 字号滑块的取值区间。 */
 const FONT_SIZE_MIN = 14;
 const FONT_SIZE_MAX = 40;
-
-const fontSizePercent = computed(
-  () => ((lyricsSettings.fontSize - FONT_SIZE_MIN) / (FONT_SIZE_MAX - FONT_SIZE_MIN)) * 100,
-);
-
-/**
- * range 的已填充段用强调色：原生 range 没有「已填充」这个概念，
- * 把比例交给 CSS 变量，由轨道伪元素画成一层左→右的渐变。
- * 画在伪元素而不是 input 背景上：WKWebView 不会把 input 的背景铺成轨道。
- */
-function rangeFill(percent: number): Record<string, string> {
-  const filled = Math.min(Math.max(percent, 0), 100);
-  return { "--range-fill": `${filled}%` };
-}
 
 /**
  * 设置页里的迷你预览：皮肤变量和歌词窗共用 lyricsSurfaceVars，
@@ -101,15 +88,13 @@ function setLyricsFontFamily(event: Event): void {
   updateLyricsSettings({ fontFamily: (event.target as HTMLSelectElement).value as LyricFontFamily });
 }
 
-function setLyricsFontSize(event: Event): void {
-  updateLyricsSettings({ fontSize: Number((event.target as HTMLInputElement).value) });
+function setLyricsFontSize(value: number): void {
+  updateLyricsSettings({ fontSize: value });
 }
 
-function setLyricsBackgroundOpacity(event: Event): void {
+function setLyricsBackgroundOpacity(value: number): void {
   // 滑块展示的是「透明度」：100% = 完全透明，0% = 实色；存储仍是 opacity。
-  updateLyricsSettings({
-    backgroundOpacity: 1 - Number((event.target as HTMLInputElement).value) / 100,
-  });
+  updateLyricsSettings({ backgroundOpacity: 1 - value / 100 });
 }
 
 function setLyricsTextColor(event: Event): void {
@@ -368,16 +353,13 @@ onMounted(() => void refreshCache());
                 <span class="text-base">字号</span>
                 <span class="text-xs tabular-nums text-faint">{{ lyricsSettings.fontSize }}px</span>
               </div>
-              <input
-                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill"
-                :style="rangeFill(fontSizePercent)"
-                type="range"
+              <Range
+                class="mt-1.5"
+                :model-value="lyricsSettings.fontSize"
                 :min="FONT_SIZE_MIN"
                 :max="FONT_SIZE_MAX"
-                step="1"
-                :value="lyricsSettings.fontSize"
                 aria-label="歌词字号"
-                @input="setLyricsFontSize"
+                @update:model-value="setLyricsFontSize"
               />
             </div>
 
@@ -418,16 +400,11 @@ onMounted(() => void refreshCache());
                 <span class="text-base">背景透明度</span>
                 <span class="text-xs tabular-nums text-faint">{{ backgroundTransparencyPercent }}%</span>
               </div>
-              <input
-                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill"
-                :style="rangeFill(backgroundTransparencyPercent)"
-                type="range"
-                min="0"
-                max="100"
-                step="1"
-                :value="backgroundTransparencyPercent"
+              <Range
+                class="mt-1.5"
+                :model-value="backgroundTransparencyPercent"
                 aria-label="歌词背景透明度"
-                @input="setLyricsBackgroundOpacity"
+                @update:model-value="setLyricsBackgroundOpacity"
               />
             </div>
 
@@ -868,34 +845,6 @@ onMounted(() => void refreshCache());
   color: rgba(255, 255, 255, 0.5);
   font-size: 10px;
   pointer-events: none;
-}
-
-/* range 的轨道和滑块都只能写伪元素。
- * 已填充段画在轨道上而不是 input 背景上：WKWebView 不会把 input 的背景铺成轨道，
- * 只有 Chrome 会——两边一致只能走 ::-webkit-slider-runnable-track。 */
-/* 元素本身也钉住高度：WKWebView 的 range 固有高度和 Chrome 不同，
- * 轨道、thumb 和点击区域都以 11px 为准。 */
-.lyrics-range {
-  height: 11px;
-}
-
-.lyrics-range::-webkit-slider-runnable-track {
-  height: 11px;
-  border-radius: 999px;
-  background: linear-gradient(
-    to right,
-    var(--accent) var(--range-fill, 0%),
-    var(--line-strong) var(--range-fill, 0%)
-  );
-}
-
-/* thumb 保持浅色（浅色主题下是深色）：压在强调色填充上也一眼找得到。 */
-.lyrics-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--text);
 }
 
 /* 原生 color input 收成一个干净色块；点击仍会打开系统取色器。 */

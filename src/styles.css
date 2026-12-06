@@ -236,17 +236,6 @@ input {
   outline: none;
 }
 
-/* range 滑块的 thumb 只能手写：WKWebView 按系统原生样式渲染 range，
- * accent-color 管不到轨道，只有 appearance:none + 自定义 thumb 才跨端一致。
- * 播放栏的音量和歌词页的音量共用这一份（模板上的 .volume-slider）。 */
-.volume-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--text);
-}
-
 /* ---- 桌面歌词面板 ----
  * 歌词窗和设置页预览共用的底纹：颜色 / 字体 / 字号由 lyricsSurfaceVars() 写成变量
  * 挂在根节点上，这里只把变量变成背景、描边和文字阴影。布局仍归各自的组件。 */

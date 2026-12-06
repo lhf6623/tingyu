@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
+import Range from "./Range.vue";
 import { maskDuration, type Artist } from "../api";
 import { useDismiss } from "../composables/useDismiss";
 import { useFavoriteToggle } from "../composables/useFavoriteToggle";
@@ -56,11 +57,11 @@ useDismiss(volumeBox, () => {
   volumeOpen.value = false;
 }, { onBlur: true });
 
-function onVolume(event: Event) {
-  const value = Number((event.target as HTMLInputElement).value) / 100;
-  player.setVolume(value);
+function onVolumeValue(value: number) {
+  const volume = value / 100;
+  player.setVolume(volume);
   // 拖动滑块到非零时同步记录，静音后恢复用它，不会跳回旧音量。
-  if (value > 0) lastVolume.value = value;
+  if (volume > 0) lastVolume.value = volume;
 }
 
 /** 静音记住上一次音量，再点按原音量恢复。 */
@@ -170,14 +171,12 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
             >
               <Icon :name="state.volume > 0 ? 'volume' : 'mute'" :size="14" />
             </button>
-            <input
-              class="volume-slider h-[3px] w-[84px] cursor-pointer appearance-none rounded-pill bg-line"
-              type="range"
-              min="0"
-              max="100"
-              :value="volumePercent"
+            <Range
+              width="84px"
+              size="sm"
+              :model-value="volumePercent"
               aria-label="音量"
-              @input="onVolume"
+              @update:model-value="onVolumeValue"
             />
             <span class="w-[30px] text-right text-xs tabular-nums text-faint">{{ volumePercent }}%</span>
           </div>
