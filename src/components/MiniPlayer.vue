@@ -157,7 +157,7 @@ onBeforeUnmount(() => {
         <button class="cover-btn" title="退出迷你播放器" aria-label="退出迷你播放器" @click="exitMini">
           <img v-if="current?.coverUrl" class="cover" :src="current.coverUrl" alt="" />
           <span v-else class="cover" />
-          <span class="cover-hint"><Icon name="expand" :size="13" /></span>
+          <span class="cover-hint"><Icon name="pip" :size="13" /></span>
         </button>
 
         <div class="center">
@@ -198,8 +198,8 @@ onBeforeUnmount(() => {
           >
             <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="20" />
           </button>
-          <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-            <Icon name="expand" :size="19" />
+          <button class="icon-btn narrow" title="回到主窗口" @click="exitMini">
+            <Icon name="pip" :size="19" />
           </button>
           <button class="icon-btn narrow" title="关闭到托盘" @click="close">
             <Icon name="close" :size="19" />

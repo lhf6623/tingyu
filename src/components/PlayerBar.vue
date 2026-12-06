@@ -223,7 +223,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
         {{ state.quality === "lossless" ? "无损" : "标准" }}
       </button>
       <button class="icon-btn" title="迷你播放器" @click="openMini">
-        <Icon name="shrink" :size="16" />
+        <Icon name="pip" :size="16" />
       </button>
       <button
         class="icon-btn"
