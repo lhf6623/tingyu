@@ -1,6 +1,6 @@
 import { api, errorText } from "../../api";
 import { useToast } from "../useToast";
-import { loadLyrics } from "./lyrics";
+import { clearLyrics, loadLyrics } from "./lyrics";
 import { noteSeek, resetListening } from "./listening";
 import { current, scheduleSave, state } from "./state";
 
@@ -94,7 +94,10 @@ async function runLoad(index: number): Promise<void> {
   hasSource = false;
   resetListening();
   scheduleSave();
-  void loadLyrics(track);
+  // 歌词只服务歌词页：没展开就不预取，省掉一次没必要的上游请求；
+  // 展开时由 lyrics.ts 的 ensureLyrics 补上。展开状态下换歌才继续跟着取。
+  if (state.lyricsOpen) void loadLyrics(track);
+  else clearLyrics();
   // 旧曲立刻闭嘴：解码器还要等几百毫秒，不能让上一首继续响着而界面已经换了歌。
   void api.playerInterrupt(seq).catch(() => undefined);
   try {
