@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import Icon from "./Icon.vue";
+import FavoriteButton from "./FavoriteButton.vue";
 import TrackCover from "./TrackCover.vue";
 import { formatDuration, type Artist, type Track } from "../api";
 import { useDismiss } from "../composables/useDismiss";
-import { useFavoriteToggle } from "../composables/useFavoriteToggle";
-import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 
@@ -44,8 +42,6 @@ const toast = useToast();
 const router = useRouter();
 const player = usePlayer();
 const { state } = player;
-const library = useLibrary();
-const favorites = useFavoriteToggle();
 const menu = ref<{ x: number; y: number; track: Track } | null>(null);
 
 function openArtist(artist: Artist, event: MouseEvent) {
@@ -73,10 +69,6 @@ function onCoverClick(track: Track, index: number) {
   }
   lastCoverClick = { id: track.id, at: now };
   coverAction(track, index);
-}
-
-function toggleFavorite(track: Track) {
-  void favorites.toggle(track.id);
 }
 
 function openMenu(track: Track, event: MouseEvent) {
@@ -142,14 +134,6 @@ function subClass(track: Track): string {
   return isCurrent(track) ? "text-muted" : "text-faint";
 }
 
-function favClass(track: Track): string {
-  const favorite = library.isFavorite(track);
-  const color = favorite ? "text-accent" : "text-faint";
-  // 已收藏常驻；未收藏只在 hover 整行时出现；请求中压暗，但 hover 仍恢复。
-  if (favorites.isPending(track.id)) return `${color} opacity-40 group-hover:opacity-100`;
-  if (favorite) return `${color} opacity-100`;
-  return `${color} opacity-0 group-hover:opacity-100`;
-}
 </script>
 
 <template>
@@ -211,15 +195,7 @@ function favClass(track: Track): string {
       <span v-if="showDuration" class="w-[42px] flex-none text-right text-xs tabular-nums text-faint">
         {{ formatDuration(track.durationSeconds) }}
       </span>
-      <button
-        class="flex w-[22px] flex-none items-center justify-center"
-        :class="favClass(track)"
-        title="收藏 / 取消收藏"
-        @click.stop="toggleFavorite(track)"
-        @dblclick.stop
-      >
-        <Icon :name="library.isFavorite(track) ? 'heart-filled' : 'heart'" :size="15" />
-      </button>
+      <FavoriteButton :track="track" variant="row" :size="15" />
     </div>
 
     <div

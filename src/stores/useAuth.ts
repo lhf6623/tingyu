@@ -5,6 +5,7 @@ import { useCache } from "./useCache";
 import { closeDesktopLyrics } from "./useDesktopLyrics";
 import { useDiscover } from "./useDiscover";
 import { resetHistoryFloor } from "../composables/useHistoryNav";
+import { useLibrary } from "./useLibrary";
 import { usePlayer } from "./usePlayer";
 import { usePlaylists } from "./usePlaylists";
 import { useToast } from "./useToast";
@@ -45,6 +46,7 @@ const expireTime = computed(() => auth.value?.musicExpireTime);
 
 const cache = useCache();
 const discover = useDiscover();
+const library = useLibrary();
 const player = usePlayer();
 const playlists = usePlaylists();
 const toast = useToast();
@@ -157,6 +159,8 @@ function clearSession(): void {
   discover.setAuthed(false);
   // 侧栏歌单也先清掉；cache 失效触发的重拉会因会话已空而失败，store 侧已忽略这类错误。
   playlists.reset();
+  // 收藏覆盖是按曲目 ID 记的；不清理会串到下一个登录的账号。
+  library.reset();
   cache.invalidate();
   discover.reset();
 }

@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import FavoriteButton from "./FavoriteButton.vue";
 import Icon from "./Icon.vue";
 import { artistText } from "../api";
 import { currentAppWindow } from "../tauriWindow";
 import { useCoverTint } from "../composables/useCoverTint";
-import { useFavoriteToggle } from "../composables/useFavoriteToggle";
 import { useSeekBar } from "../composables/useSeekBar";
 import { usePointerInside } from "../composables/usePointerInside";
 import { useWindowControls } from "../composables/useWindowControls";
-import { useLibrary } from "../stores/useLibrary";
 import { exitMini, isMini, isRestoring } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
@@ -24,21 +23,9 @@ import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 const player = usePlayer();
 const { state, current, progress } = player;
 const { close } = useWindowControls();
-const library = useLibrary();
-const favorites = useFavoriteToggle();
 
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
-
-/** 收藏状态和列表共用会话内覆盖；这里不做 toast（窗口只有 340×64，弹层会糊满胶囊）。 */
-const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
-const favoriteBusy = computed(() => (current.value ? favorites.isPending(current.value.id) : false));
-
-function toggleFavorite() {
-  const track = current.value;
-  if (!track) return;
-  void favorites.toggle(track.id, { silent: true });
-}
 
 /** 封面主色和歌词页共用一个取色实现；迷你条打开时才取，没打开过的歌不多下一次下载。 */
 const { stage } = useCoverTint(
@@ -232,15 +219,7 @@ onBeforeUnmount(() => {
           <button class="mini-icon-btn text-[rgba(255,255,255,.74)]" :title="modeLabel" @click="player.cycleMode()">
             <Icon :name="modeIcon" :size="20" />
           </button>
-          <button
-            class="mini-icon-btn"
-            :class="favorite ? 'text-on-media' : 'text-[rgba(255,255,255,.74)]'"
-            :disabled="!current || favoriteBusy"
-            :title="favorite ? '取消收藏' : '收藏'"
-            @click="toggleFavorite"
-          >
-            <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="20" />
-          </button>
+          <FavoriteButton :track="current ?? undefined" variant="mini" :size="20" silent hydrate />
           <button class="mini-icon-btn-narrow ml-0.5" title="回到主窗口" @click="exitMini">
             <Icon name="pip" :size="19" />
           </button>

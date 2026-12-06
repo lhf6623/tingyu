@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
+import FavoriteButton from "./FavoriteButton.vue";
 import Icon from "./Icon.vue";
 import Range from "./Range.vue";
 import { maskDuration, type Artist } from "../api";
 import { useDismiss } from "../composables/useDismiss";
-import { useFavoriteToggle } from "../composables/useFavoriteToggle";
 import { useSeekBar } from "../composables/useSeekBar";
 import { useDesktopLyrics } from "../stores/useDesktopLyrics";
-import { useLibrary } from "../stores/useLibrary";
 import { useMini } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
 const player = usePlayer();
 const { state, current, progress } = player;
-const library = useLibrary();
-const favorites = useFavoriteToggle();
 const mini = useMini();
 const { open: desktopLyricsOpen, toggle: toggleDesktopLyrics } = useDesktopLyrics();
 const router = useRouter();
@@ -39,16 +36,6 @@ const { bar, onPointerDown, onPointerMove, onPointerUp } = useSeekBar();
 
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
-
-/** 收藏状态跟列表共用同一份会话内覆盖，心形和列表不会各说各话。 */
-const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
-const favoriteBusy = computed(() => (current.value ? favorites.isPending(current.value.id) : false));
-
-function toggleFavorite() {
-  const track = current.value;
-  if (!track) return;
-  void favorites.toggle(track.id);
-}
 
 /** 音量只留图标，点开小面板再调；点面板外或窗口失焦即收起。 */
 const volumeOpen = ref(false);
@@ -212,15 +199,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 
     <!-- 右：收藏 + 音质 + 播放列表 -->
     <div class="flex items-center justify-end gap-2">
-      <button
-        class="player-icon-btn"
-        :class="favorite ? 'text-accent' : 'text-muted'"
-        :disabled="!current || favoriteBusy"
-        :title="favorite ? '取消收藏' : '收藏'"
-        @click="toggleFavorite"
-      >
-        <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="16" />
-      </button>
+      <FavoriteButton :track="current ?? undefined" variant="player" :size="16" hydrate />
       <button
         class="rounded-sm bg-surface px-2 py-0.5 text-xs leading-[1.4] text-muted hover:text-ink"
         :title="state.quality === 'lossless' ? '无损' : '标准'"

@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import FavoriteButton from "./FavoriteButton.vue";
 import Icon from "./Icon.vue";
 import TrackCover from "./TrackCover.vue";
-import { artistText, type Track } from "../api";
+import { artistText } from "../api";
 import { useDismiss } from "../composables/useDismiss";
-import { useFavoriteToggle } from "../composables/useFavoriteToggle";
-import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
 import ScrollArea from "./ScrollArea.vue";
 
 const player = usePlayer();
 const { state } = player;
-const library = useLibrary();
-const favorites = useFavoriteToggle();
 
 const pane = ref<HTMLElement | null>(null);
 
@@ -20,10 +17,6 @@ const pane = ref<HTMLElement | null>(null);
 function onPlayClick(index: number) {
   if (index === state.cursor) void player.toggle();
   else player.selectAt(index);
-}
-
-function toggleFavorite(trackId: string) {
-  void favorites.toggle(trackId);
 }
 
 /** 点面板外、点播放栏那个列表按钮、或窗口失焦都收起。
@@ -49,16 +42,6 @@ function titleClass(index: number): string {
 
 function subClass(index: number): string {
   return isCurrent(index) ? "text-muted" : "text-faint";
-}
-
-function favClass(track: Track): string {
-  const favorite = library.isFavorite(track);
-  const color = favorite ? "text-accent" : "text-muted";
-  // 队列里的心形默认都藏着，hover 整行才露；已收藏只换颜色。
-  if (favorites.isPending(track.id)) {
-    return `${color} opacity-0 group-hover:opacity-50 hover:bg-surface${favorite ? "" : " hover:text-ink"}`;
-  }
-  return `${color} opacity-0 group-hover:opacity-100 hover:bg-surface${favorite ? "" : " hover:text-ink"}`;
 }
 </script>
 
@@ -109,14 +92,7 @@ function favClass(track: Track): string {
               {{ artistText(track) || "未知艺人" }}
             </span>
           </span>
-          <button
-            class="flex h-5 w-5 flex-none items-center justify-center rounded-sm"
-            :class="favClass(track)"
-            title="收藏 / 取消收藏"
-            @click="toggleFavorite(track.id)"
-          >
-            <Icon :name="library.isFavorite(track) ? 'heart-filled' : 'heart'" :size="15" />
-          </button>
+          <FavoriteButton :track="track" variant="queue" :size="15" />
           <button
             class="track-del"
             title="从队列移除"
