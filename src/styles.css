@@ -354,3 +354,10 @@ input {
     opacity: 1;
   }
 }
+
+/* 侧栏「刷新歌单」图标的转圈 */
+@keyframes section-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

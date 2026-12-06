@@ -187,25 +187,42 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header class="titlebar" data-tauri-drag-region>
-    <div class="history">
-      <button class="nav-btn" :disabled="!canBack" title="返回" @click="goBack()">
+  <header
+    class="relative z-40 flex h-[var(--titlebar-h)] w-full flex-none select-none items-center gap-2.5 bg-transparent pl-4"
+    data-tauri-drag-region
+  >
+    <div class="flex flex-none items-center gap-0.5">
+      <button
+        class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-muted enabled:hover:bg-surface enabled:hover:text-ink disabled:cursor-default disabled:opacity-25"
+        :disabled="!canBack"
+        title="返回"
+        @click="goBack()"
+      >
         <Icon name="back" :size="17" />
       </button>
-      <button class="nav-btn" :disabled="!canForward" title="前进" @click="goForward()">
+      <button
+        class="flex h-[26px] w-[26px] items-center justify-center rounded-sm text-muted enabled:hover:bg-surface enabled:hover:text-ink disabled:cursor-default disabled:opacity-25"
+        :disabled="!canForward"
+        title="前进"
+        @click="goForward()"
+      >
         <Icon name="forward" :size="17" />
       </button>
     </div>
 
-    <div class="drag" data-tauri-drag-region />
+    <div class="h-full flex-1" data-tauri-drag-region />
 
-    <div ref="searchBox" class="search">
-      <button class="search-btn" title="打开搜索页" @click="openSearchPage">
+    <div
+      ref="searchBox"
+      class="absolute left-1/2 top-1/2 flex h-7 w-[280px] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-md bg-surface px-[11px] text-faint transition-colors focus-within:bg-base"
+    >
+      <button class="flex items-center text-faint hover:text-ink" title="打开搜索页" @click="openSearchPage">
         <Icon name="search" :size="15" />
       </button>
       <input
         ref="inputRef"
         v-model="keyword"
+        class="min-w-0 flex-1 text-sm text-ink"
         type="text"
         placeholder="搜索歌曲、艺人"
         spellcheck="false"
@@ -215,70 +232,90 @@ onBeforeUnmount(() => {
         @keydown="onKeydown"
       />
 
-      <div v-if="open" class="dropdown">
+      <div
+        v-if="open"
+        class="absolute -right-2 top-[calc(100%+6px)] max-h-[360px] w-[340px] overflow-y-auto rounded-lg bg-panel p-1.5 shadow-pop"
+      >
         <template v-if="!typed">
           <template v-if="history.length">
-            <div class="dd-head">
+            <div class="flex items-center justify-between px-2 pt-1 pb-1.5 text-xs text-faint">
               <span>最近搜索</span>
-              <button class="dd-clear" @click="search.clearHistory()">清空</button>
+              <button class="hover:text-danger" @click="search.clearHistory()">清空</button>
             </div>
             <button
               v-for="(item, index) in history"
               :key="item"
-              class="dd-row"
-              :class="{ active: active === index }"
+              class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-ink hover:bg-surface"
+              :class="{ 'bg-surface': active === index }"
               @mousedown.prevent="goResults(item)"
             >
-              <span class="dd-title ellipsis">{{ item }}</span>
+              <span class="text-sm ellipsis">{{ item }}</span>
             </button>
           </template>
-          <div v-else class="dd-empty">输入关键词开始搜索</div>
+          <div v-else class="px-2 py-2.5 text-sm text-faint">输入关键词开始搜索</div>
         </template>
 
         <template v-else>
-          <div v-if="suggesting && !suggestions.length && !artistSuggestions.length" class="dd-empty">
+          <div
+            v-if="suggesting && !suggestions.length && !artistSuggestions.length"
+            class="px-2 py-2.5 text-sm text-faint"
+          >
             搜索中…
           </div>
 
           <template v-if="suggestions.length">
-            <div class="dd-head"><span>歌曲</span></div>
+            <div class="flex items-center justify-between px-2 pt-1 pb-1.5 text-xs text-faint">
+              <span>歌曲</span>
+            </div>
             <button
               v-for="(track, index) in suggestions"
               :key="`track-${track.id}`"
-              class="dd-row"
-              :class="{ active: active === index }"
+              class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-ink hover:bg-surface"
+              :class="{ 'bg-surface': active === index }"
               @mousedown.prevent="goResults(suggestionLabel(track))"
             >
-              <span class="dd-text">
-                <span class="dd-title ellipsis">{{ track.title }}</span>
-                <span class="dd-sub ellipsis">{{ artistText(track) }}</span>
+              <span class="flex min-w-0 flex-col">
+                <span class="text-sm ellipsis">{{ track.title }}</span>
+                <span class="text-xs text-faint ellipsis">{{ artistText(track) }}</span>
               </span>
             </button>
           </template>
 
           <template v-if="artistSuggestions.length">
-            <div class="dd-head group"><span>歌手</span></div>
+            <div
+              class="mt-1 flex items-center justify-between border-t border-solid border-[color-mix(in_srgb,var(--text)_8%,transparent)] px-2 pt-2 pb-1.5 text-xs text-faint"
+            >
+              <span>歌手</span>
+            </div>
             <button
               v-for="(artist, index) in artistSuggestions"
               :key="`artist-${artist.id}`"
-              class="dd-row"
-              :class="{ active: active === artistOffset + index }"
+              class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-ink hover:bg-surface"
+              :class="{ 'bg-surface': active === artistOffset + index }"
               @mousedown.prevent="openArtist(artist)"
             >
-              <img v-if="artist.coverUrl" class="dd-avatar" :src="artist.coverUrl" alt="" />
-              <span v-else class="dd-avatar dd-avatar-empty">
+              <img
+                v-if="artist.coverUrl"
+                class="h-6 w-6 flex-none rounded-full bg-base object-cover"
+                :src="artist.coverUrl"
+                alt=""
+              />
+              <span
+                v-else
+                class="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-base text-faint"
+              >
                 <Icon name="person" :size="13" />
               </span>
-              <span class="dd-text">
-                <span class="dd-title ellipsis">{{ artist.name }}</span>
-                <span v-if="artistSub(artist)" class="dd-sub ellipsis">{{ artistSub(artist) }}</span>
+              <span class="flex min-w-0 flex-col">
+                <span class="text-sm ellipsis">{{ artist.name }}</span>
+                <span v-if="artistSub(artist)" class="text-xs text-faint ellipsis">{{ artistSub(artist) }}</span>
               </span>
             </button>
           </template>
 
           <button
-            class="dd-row dd-search"
-            :class="{ active: active === rowCount - 1 }"
+            class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-muted hover:bg-surface"
+            :class="{ 'bg-surface': active === rowCount - 1 }"
             @mousedown.prevent="submit()"
           >
             搜索 “{{ keyword }}”
@@ -290,184 +327,3 @@ onBeforeUnmount(() => {
     <WindowControls />
   </header>
 </template>
-
-<style scoped>
-.titlebar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: var(--titlebar-h);
-  flex: none;
-  padding-left: 16px;
-  /* 标题栏属于第二层面板内部，沿用面板底色，不再画下边线 */
-  background: transparent;
-  user-select: none;
-  position: relative;
-  z-index: 40;
-}
-
-.history {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-}
-
-.nav-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-}
-
-.nav-btn:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--surface);
-}
-
-.nav-btn:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.drag {
-  flex: 1;
-  height: 100%;
-}
-
-.search {
-  /* 绝对定位居中：左右两侧的剩余空间全部留给拖拽区，搜索框不参与 flex 分配。 */
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  width: 280px;
-  padding: 0 11px;
-  border-radius: var(--r-md);
-  color: var(--faint);
-  /* 输入框靠色块凹陷表达，聚焦时再沉一档，不用描边 */
-  background: var(--surface);
-  transition: background 0.14s ease;
-}
-
-.search:focus-within {
-  background: var(--base);
-}
-
-.search-btn {
-  display: flex;
-  align-items: center;
-  color: var(--faint);
-}
-
-.search-btn:hover {
-  color: var(--text);
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  color: var(--text);
-}
-
-.dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: -8px;
-  width: 340px;
-  max-height: 360px;
-  overflow-y: auto;
-  padding: 6px;
-  background: var(--bg);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
-
-.dd-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 8px 6px;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-/* 第二组（歌手）用一条细线跟上方的歌曲区分层，比加粗标题更轻。 */
-.dd-head.group {
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-}
-
-.dd-clear:hover {
-  color: var(--danger);
-}
-
-.dd-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 8px;
-  border-radius: var(--r-sm);
-  text-align: left;
-  color: var(--text);
-}
-
-.dd-row:hover,
-.dd-row.active {
-  background: var(--surface);
-}
-
-.dd-avatar {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--base);
-}
-
-.dd-avatar-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--faint);
-}
-
-.dd-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.dd-title {
-  font-size: var(--fs-sm);
-}
-
-.dd-sub {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.dd-search {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.dd-empty {
-  padding: 10px 8px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-</style>

@@ -131,83 +131,128 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 </script>
 
 <template>
-  <nav ref="rootRef" class="nav">
+  <nav ref="rootRef" class="relative col-start-1 row-start-1 flex min-h-0 flex-col pb-2.5 pt-4">
     <button
       v-for="item in items"
       :key="item.name"
-      class="item"
-      :class="{ active: active === item.name }"
+      class="mx-2 flex h-9 flex-none items-center gap-2.5 rounded-md px-2.5 text-base transition-colors"
+      :class="
+        active === item.name
+          ? 'bg-panel font-medium text-ink'
+          : 'text-muted hover:bg-panel hover:text-ink'
+      "
       @click="select(item.name)"
     >
-      <Icon :name="item.icon" :size="17" />
+      <Icon :name="item.icon" :size="17" :class="active === item.name ? 'text-accent' : ''" />
       <span>{{ item.label }}</span>
     </button>
 
-    <div class="section">
+    <div class="flex flex-none items-center justify-between px-4.5 pt-4.5 pb-2 text-xs text-faint">
       <span>我的歌单</span>
       <button
-        class="refresh"
-        :class="{ spinning: playlistsLoading }"
+        class="-my-0.5 -mr-1 flex h-[18px] w-[18px] items-center justify-center rounded-sm text-faint enabled:hover:bg-panel enabled:hover:text-ink disabled:cursor-default disabled:opacity-40"
         :disabled="!props.authenticated || playlistsLoading"
         title="刷新歌单"
         aria-label="刷新歌单"
         @click="refreshPlaylists"
       >
-        <Icon name="refresh" :size="13" />
+        <Icon
+          name="refresh"
+          :size="13"
+          :class="playlistsLoading ? 'animate-[section-spin_0.8s_linear_infinite]' : ''"
+        />
       </button>
     </div>
     <ScrollArea class="sa-grow">
-      <div class="plist">
+      <div class="min-h-0 flex-1 overflow-y-auto pb-2">
         <button
           v-for="playlist in playlists"
           :key="playlist.id"
-          class="pitem"
-          :class="{ active: currentPlaylistId === playlist.id, playing: !!playbackOf(playlist) }"
+          class="group mx-2 flex w-[calc(100%-16px)] items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-sm text-muted transition-colors"
+          :class="
+            currentPlaylistId === playlist.id
+              ? 'bg-panel text-ink'
+              : 'hover:bg-panel hover:text-ink'
+          "
           :title="playlist.title"
           @click="openPlaylist(playlist)"
         >
           <!-- 封面即播放键：正在播的那张点一下暂停，其余点封面等同点整行。 -->
-          <span class="pcover-wrap" @click.stop="onCoverClick(playlist)">
+          <span class="relative block h-5 w-5 flex-none" @click.stop="onCoverClick(playlist)">
             <img
               v-if="playlist.coverUrl"
-              class="pcover"
+              class="block h-full w-full rounded-xs bg-surface object-cover"
               :src="playlist.coverUrl"
               alt=""
               loading="lazy"
             />
-            <span v-else class="pcover placeholder">
+            <span
+              v-else
+              class="flex h-full w-full items-center justify-center rounded-xs bg-surface text-faint"
+            >
               <Icon name="note" :size="12" />
             </span>
             <template v-if="playbackOf(playlist)">
-              <span class="veil" />
-              <span v-if="loadingOf(playlist)" class="cover-loading">
-                <span class="play-loading"><i /><i /><i /></span>
+              <span class="pointer-events-none absolute inset-0 rounded-xs bg-veil" />
+              <span
+                v-if="loadingOf(playlist)"
+                class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media"
+              >
+                <span class="play-loading h-2"><i /><i /><i /></span>
               </span>
               <template v-else-if="playbackOf(playlist) === 'playing'">
-                <span class="eq"><i /><i /><i /></span>
-                <span class="cover-pause"><Icon name="pause" :size="9" /></span>
+                <span
+                  class="pointer-events-none absolute inset-0 flex items-end justify-center gap-0.5 pb-0.5 group-hover:opacity-0"
+                >
+                  <i class="eq-bar h-[7px] bg-on-media" />
+                  <i class="eq-bar h-[5px] bg-on-media" style="animation-delay: -0.55s" />
+                  <i class="eq-bar h-[6px] bg-on-media" style="animation-delay: -0.28s" />
+                </span>
+                <span
+                  class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media opacity-0 group-hover:opacity-100"
+                >
+                  <Icon name="pause" :size="9" />
+                </span>
               </template>
-              <span v-else class="cover-play"><Icon name="play" :size="9" /></span>
+              <span
+                v-else
+                class="pointer-events-none absolute inset-0 flex items-center justify-center text-on-media"
+              >
+                <Icon name="play" :size="9" />
+              </span>
             </template>
           </span>
-          <span class="ptitle ellipsis">{{ playlist.title }}</span>
+          <span class="min-w-0 ellipsis" :class="playbackOf(playlist) ? 'text-accent' : ''">
+            {{ playlist.title }}
+          </span>
         </button>
-        <div v-if="!playlists.length" class="pempty">
+        <div v-if="!playlists.length" class="px-4.5 py-1.5 text-xs text-faint">
           {{ props.authenticated ? (playlistsLoading ? "加载中…" : "还没有歌单") : "登录后显示" }}
         </div>
       </div>
     </ScrollArea>
 
-    <div class="foot">
-      <button class="user" @click.stop="menuOpen = !menuOpen">
-        <span class="avatar">{{ initial }}</span>
-        <span class="who ellipsis">{{
+    <div class="flex flex-none items-center gap-1.5 pl-3 pr-2.5 pt-3">
+      <button
+        class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-panel"
+        @click.stop="menuOpen = !menuOpen"
+      >
+        <span
+          class="flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-ink text-2xs tabular-nums text-panel"
+        >
+          {{ initial }}
+        </span>
+        <span class="min-w-0 text-xs text-muted ellipsis">{{
           props.authenticated ? props.accountLabel ?? "已登录" : "未登录"
         }}</span>
       </button>
       <button
-        class="gear"
-        :class="{ on: route.name === 'settings' }"
+        class="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-sm"
+        :class="
+          route.name === 'settings'
+            ? 'bg-panel text-ink'
+            : 'text-muted hover:bg-panel hover:text-ink'
+        "
         title="设置"
         @click="openSettings"
       >
@@ -215,386 +260,44 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
       </button>
     </div>
 
-    <div v-if="menuOpen" class="account">
-      <div class="account-head">
-        <span class="avatar big">{{ initial }}</span>
-        <div class="account-meta">
-          <span class="account-name">{{
+    <div
+      v-if="menuOpen"
+      class="absolute bottom-[46px] left-2.5 right-2.5 z-30 flex flex-col gap-0.5 rounded-lg bg-panel p-2.5 shadow-pop"
+    >
+      <div class="mb-1.5 flex items-center gap-2 px-1 pt-0.5 pb-3">
+        <span
+          class="flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full bg-ink text-xs tabular-nums text-panel"
+        >
+          {{ initial }}
+        </span>
+        <div class="flex min-w-0 flex-col">
+          <span class="text-sm font-medium">{{
             props.authenticated ? props.accountLabel ?? "已登录" : "未登录"
           }}</span>
-          <span class="account-sub">音乐会话到期 {{ expireText }}</span>
+          <span class="text-xs text-faint">音乐会话到期 {{ expireText }}</span>
         </div>
       </div>
       <button
         v-if="props.authenticated"
-        class="account-action"
+        class="rounded-sm p-1.5 text-left text-sm text-ink hover:bg-surface"
         @click="menuOpen = false; emit('relogin')"
       >
         重新登录
       </button>
       <button
         v-if="props.authenticated"
-        class="account-action danger"
+        class="rounded-sm p-1.5 text-left text-sm text-danger hover:bg-surface"
         @click="menuOpen = false; emit('logout')"
       >
         退出登录
       </button>
-      <button v-else class="account-action" @click="menuOpen = false; emit('relogin')">
+      <button
+        v-else
+        class="rounded-sm p-1.5 text-left text-sm text-ink hover:bg-surface"
+        @click="menuOpen = false; emit('relogin')"
+      >
         扫码登录
       </button>
     </div>
   </nav>
 </template>
-
-<style scoped>
-.nav {
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  /* 侧栏不自己铺色，直接坐在整窗的底层上；与右侧浮层靠投影拉开距离 */
-  padding: 16px 0 10px;
-  min-height: 0;
-  position: relative;
-}
-
-.item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  height: 36px;
-  margin: 0 8px;
-  padding: 0 10px;
-  font-size: var(--fs-base);
-  color: var(--muted);
-  border-radius: var(--r-md);
-  text-align: left;
-  flex: none;
-  transition: background 0.13s ease, color 0.13s ease;
-}
-
-.item:hover {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.item.active {
-  color: var(--text);
-  font-weight: 500;
-  background: var(--bg);
-}
-
-/* 激活项图标染强调色：面积小但常驻可见，换主题色时有明确反馈 */
-.item.active :deep(svg) {
-  color: var(--accent);
-}
-
-.section {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 18px 8px;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-  flex: none;
-}
-
-.refresh {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin: -3px -4px -3px 0;
-  border-radius: var(--r-sm);
-  color: var(--faint);
-}
-
-.refresh:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.refresh:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.refresh.spinning svg {
-  animation: section-spin 0.8s linear infinite;
-}
-
-@keyframes section-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.plist {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding-bottom: 8px;
-}
-
-.pitem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% - 16px);
-  margin: 0 8px;
-  text-align: left;
-  padding: 5px 10px;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  border-radius: var(--r-sm);
-  transition: background 0.13s ease, color 0.13s ease;
-}
-
-.pcover-wrap {
-  position: relative;
-  display: block;
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-
-.pcover {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--r-xs);
-  object-fit: cover;
-  background: var(--surface);
-}
-
-.pcover.placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--faint);
-}
-
-/* 正在播的歌单复刻列表封面那套标注：压暗 + 白条跳动，hover 换成暂停键。 */
-.pitem .veil,
-.pitem .eq,
-.pitem .cover-pause,
-.pitem .cover-play,
-.pitem .cover-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.pitem .veil {
-  border-radius: var(--r-xs);
-  background: var(--veil);
-}
-
-.pitem .eq {
-  align-items: flex-end;
-  gap: 2px;
-  padding-bottom: 2px;
-}
-
-.pitem .cover-loading {
-  color: var(--on-media);
-}
-
-.pitem .cover-loading .play-loading {
-  height: 8px;
-}
-
-.pitem .eq i {
-  width: 2px;
-  height: 7px;
-  border-radius: 1px;
-  background: var(--on-media);
-  transform-origin: bottom;
-  animation: sidebar-eq 0.9s ease-in-out infinite alternate;
-}
-
-.pitem .eq i:nth-child(2) {
-  height: 5px;
-  animation-delay: -0.55s;
-}
-
-.pitem .eq i:nth-child(3) {
-  height: 6px;
-  animation-delay: -0.28s;
-}
-
-@keyframes sidebar-eq {
-  from {
-    transform: scaleY(0.3);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-.pitem .cover-pause,
-.pitem .cover-play {
-  color: var(--on-media);
-}
-
-/* 20px 的封面上不同时叠两个图标：默认只有跳动条，hover 才露出暂停键。 */
-.pitem .cover-pause {
-  opacity: 0;
-}
-
-.pitem:hover .cover-pause {
-  opacity: 1;
-}
-
-.pitem:hover .eq {
-  opacity: 0;
-}
-
-.pitem.playing .ptitle {
-  color: var(--accent);
-}
-
-.ptitle {
-  min-width: 0;
-}
-
-.pitem:hover {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.pitem.active {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.pempty {
-  padding: 6px 18px;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 10px 0 12px;
-  flex: none;
-}
-
-.user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  padding: 5px 6px;
-  border-radius: var(--r-md);
-  text-align: left;
-}
-
-.user:hover {
-  background: var(--bg);
-}
-
-.avatar {
-  width: 22px;
-  height: 22px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--bg);
-  font-size: var(--fs-2xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.avatar.big {
-  width: 30px;
-  height: 30px;
-  font-size: var(--fs-xs);
-}
-
-.who {
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
-.gear {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex: none;
-  border-radius: var(--r-sm);
-  color: var(--muted);
-}
-
-.gear:hover,
-.gear.on {
-  color: var(--text);
-  background: var(--bg);
-}
-
-.account {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 46px;
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-  border-radius: var(--r-lg);
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  z-index: 30;
-}
-
-.account-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 2px 4px 12px;
-  margin-bottom: 6px;
-}
-
-.account-meta {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.account-name {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-}
-
-.account-sub {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.account-action {
-  font-size: var(--fs-sm);
-  color: var(--text);
-  text-align: left;
-  padding: 6px;
-  border-radius: var(--r-sm);
-}
-
-.account-action:hover {
-  background: var(--surface);
-}
-
-.account-action.danger {
-  color: var(--danger);
-}
-</style>
