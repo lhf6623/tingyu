@@ -3,8 +3,8 @@ import { computed, onActivated, onMounted } from "vue";
 import TrackList from "../components/TrackList.vue";
 import { type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
-import { usePlayer } from "../composables/usePlayer";
-import { useSearch } from "../composables/useSearch";
+import { usePlayer } from "../stores/usePlayer";
+import { useSearch } from "../stores/useSearch";
 import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();

@@ -5,7 +5,7 @@ import LyricsControls from "./LyricsControls.vue";
 import WindowControls from "./WindowControls.vue";
 import { artistText } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
-import { usePlayer } from "../composables/usePlayer";
+import { usePlayer } from "../stores/usePlayer";
 
 /**
  * 歌词覆盖层。

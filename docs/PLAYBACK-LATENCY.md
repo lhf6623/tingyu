@@ -45,7 +45,7 @@
 |---|---|---|
 | **P0 止血** | `media.rs` | 主线程零网络 I/O。封面 bytes 由后台线程按 URL 预取进缓存（`reqwest` + `tauri::async_runtime::spawn`，带超时，按 URL / inflight 去重），`set_info` 只用内存 bytes 做 `NSData::with_bytes` → `NSImage initWithData:`，纯本地解码；未命中就本次先不写 artwork 并清掉旧封面，绝不等待。下载完成后回到主线程补写一次 `set_info`（需校验 `LAST.cover_url` 仍是同一首） |
 | **P1 解排队** | `player.rs` | 7 个同步 command 改 `async fn`（Tauri 走 tokio，不再占主线程）；暂停时停发周期 `tick`（状态切换时各分支已 `emit_tick` 一次） |
-| **P2 防雪崩** | `usePlayer.ts` | `buffering` 期间 `toggle()` 不再退化成 `loadAndPlay`，改为记录「待暂停」意图，在 `player-ready` 里补发一次 `playerPause`；连点合并（leading + trailing 合并，**不要**用纯 debounce，否则单击切歌会多出固定延迟）。`PlayerBar.vue` 可不加 `disabled`，合并放在 composable 层 |
+| **P2 防雪崩** | `usePlayer.ts`（现 `stores/player/`） | `buffering` 期间 `toggle()` 不再退化成 `loadAndPlay`，改为记录「待暂停」意图，在 `player-ready` 里补发一次 `playerPause`；连点合并（leading + trailing 合并，**不要**用纯 debounce，否则单击切歌会多出固定延迟）。`PlayerBar.vue` 可不加 `disabled`，合并放在 store 层 |
 | **P3 修序号** | `player.rs` | `claim` 改 `CURRENT_SEQ.fetch_max(seq, Ordering::SeqCst)`，`idle / stop` 不再回退序号 |
 
 `src/api.ts` 不用动。P0 涉及 objc2 与跨线程对象所有权，改动最大、风险最高，建议单独一个 commit 并单独真机验证。
@@ -79,8 +79,20 @@
 | P1 | `player.rs` | `player_pause / resume / seek / stop / set_volume / idle / queue_meta` 全部改 `async fn`；暂停时停发 250ms 周期 tick（状态切换处仍各发一次） |
 | P3 | `player.rs` | `claim` 改 `CURRENT_SEQ.fetch_max`，晚到的 `stop / idle` 不再把序号退回旧值 |
 | 新增 | `player.rs` + `api.ts` | `player_interrupt`：点歌瞬间让旧曲暂停并锚住 Now Playing 进度，解码器就绪前的几百毫秒不再「界面已换歌、耳朵还是上一首」；不 drop Sink，`Load` 到达时再整体替换 |
-| P2 | `usePlayer.ts` | 取流串行化：在途时新的点击只更新 `pendingIndex`，只加载最终那一首；点击时立刻推进 `cursor`，连点 5 次仍然前进 5 首；`buffering` 期间 `toggle()` 直接返回，不再退化成又一次 load；进度条 seek 限流到 100ms 一次、尾部补发 |
+| P2 | `stores/player/playback.ts` | 取流串行化：在途时新的点击只更新 `pendingIndex`，只加载最终那一首；点击时立刻推进 `cursor`，连点 5 次仍然前进 5 首；`buffering` 期间 `toggle()` 直接返回，不再退化成又一次 load；进度条 seek 限流到 100ms 一次、尾部补发 |
 | UI | `styles.css` + 所有播放入口 | 取流期间播放键显示三根跳动的音条（`.play-loading`）：播放栏、歌词页、列表行、队列行、歌单 / 歌手卡片、侧栏歌单封面、「播放全部」按钮全部接入。它们**共用同一份状态**：`state.buffering`（全局是否在取流）+ `isLoadingTrack(id)` / `isLoadingSource(source)` 判断「是不是我」。title 统一改为「正在加载…」，这一态既不是播放也不是暂停，点击不会触发新的加载 |
+
+### 结构（2026-12-06 拆分）
+
+对外 `usePlayer()` 的返回面完全不变，内部按职责拆到 `src/stores/player/`：
+
+- `state.ts`：state / current / progress / 持久化 / 取流态查询
+- `playback.ts`：seq、串行取流、toggle / seek / stop、与 Rust 的控制通道
+- `queue.ts`：队列增删与上/下一首、播放模式、音量/音质、队列面板等偏好
+- `lyrics.ts` / `listening.ts`：歌词、收听累计与上报
+
+其余全局单例（auth / toast / theme / library / playlists / discover / search / shortcuts / cache）统一进
+`src/stores/`；`src/composables/` 只留纯逻辑与接线（快捷键、窗口、滚动、首屏去重、封面取色、历史导航）。
 
 ### 实测数据（macOS，debug 构建，真机）
 

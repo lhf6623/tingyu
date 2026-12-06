@@ -3,7 +3,7 @@ import type { Router } from "vue-router";
 import { api, errorText, type AuthStatus } from "../api";
 import { useCache } from "./useCache";
 import { useDiscover } from "./useDiscover";
-import { resetHistoryFloor } from "./useHistoryNav";
+import { resetHistoryFloor } from "../composables/useHistoryNav";
 import { usePlayer } from "./usePlayer";
 import { useToast } from "./useToast";
 

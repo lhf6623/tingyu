@@ -3,8 +3,8 @@ import { computed, onActivated, onMounted } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import type { Track } from "../api";
-import { useDiscover } from "../composables/useDiscover";
-import { usePlayer } from "../composables/usePlayer";
+import { useDiscover } from "../stores/useDiscover";
+import { usePlayer } from "../stores/usePlayer";
 import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();

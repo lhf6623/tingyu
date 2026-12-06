@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, shallowRef } from "vue";
 import BootScreen from "./components/BootScreen.vue";
 import ToastHost from "./components/ToastHost.vue";
-import { useAuth } from "./composables/useAuth";
+import { useAuth } from "./stores/useAuth";
 
 /**
  * 应用根：路由出口 + 提示层 + 启动加载页。

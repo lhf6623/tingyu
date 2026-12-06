@@ -5,9 +5,9 @@ import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, type AlbumCard, type ArtistMeta, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
-import { usePlayer } from "../composables/usePlayer";
+import { usePlayer } from "../stores/usePlayer";
 import { sharedFirstPage } from "../composables/useFirstPage";
-import { useToast } from "../composables/useToast";
+import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/artist/:id）；每个 URL 一个实例，不需要再 watch props 重载。

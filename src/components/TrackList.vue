@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { api, errorText, formatDuration, type Artist, type Track } from "../api";
-import { useLibrary } from "../composables/useLibrary";
-import { usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { useLibrary } from "../stores/useLibrary";
+import { usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 
 const props = withDefaults(
   defineProps<{

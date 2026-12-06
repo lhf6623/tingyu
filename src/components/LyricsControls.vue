@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import Icon from "./Icon.vue";
 import { maskDuration } from "../api";
-import { PLAY_MODE_META, usePlayer } from "../composables/usePlayer";
+import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
 /**
  * 歌词页自己的播放控制。

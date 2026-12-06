@@ -41,7 +41,9 @@ src/
   layouts/       MainLayout：已登录外壳（侧栏 + 标题栏 + 路由出口 + 播放栏 + 歌词层）
   views/         页面：登录门与各业务页
   components/    外壳零件与列表组件
-  composables/   模块级状态：会话 / 播放器 / 快捷键 / 缓存
+  stores/        模块级单例（全局状态）：播放器 / 会话 / 收藏 / 歌单 / 推荐 / 搜索 / 主题 / 提示 / 快捷键
+                 player/ 下再按 state / playback / queue / lyrics / listening 分开
+  composables/   纯逻辑与接线：快捷键与托盘、窗口控制、封面取色、历史导航、滚动与首屏去重
   api.ts         invoke 封装与类型
   styles.css     设计变量（明暗两套）
 ```
@@ -131,12 +133,12 @@ src/
                  启动：BootScreen
   views/         Login 与 9 个业务页：Discover Daily Favorites History Search
                  Settings Playlist Album Artist
-  composables/   模块级状态：usePlayer（队列/播放/歌词）useAuth（会话）useCache（页面失效）
-                 usePlaylists useDiscover useSearch useLibrary useTheme useToast
-                 页面工具：useHistoryNav（返回/前进按钮）useInfiniteScroll（哨兵续页）
-                 useFirstPage / usePlaylistFirstPage（首屏请求去重）
-                 系统接线：useShortcuts（键位表）usePlaybackShortcuts（快捷键与托盘）
-                 useWindowControls（窗口控制 + macOS 拖拽守卫）
+  stores/        模块级单例：usePlayer（对外门面，player/ 下拆 state / playback / queue /
+                 lyrics / listening）useAuth（会话）useCache（页面失效）usePlaylists useDiscover
+                 useSearch useLibrary useTheme useToast useShortcuts（键位表）
+  composables/   纯逻辑与接线：usePlaybackShortcuts（快捷键与托盘）useWindowControls（窗口控制 +
+                 macOS 拖拽守卫）useCoverTint（封面主色）useHistoryNav（返回/前进）
+                 useInfiniteScroll（哨兵续页）useFirstPage / usePlaylistFirstPage（首屏请求去重）
 ```
 
 ## 歌词来源

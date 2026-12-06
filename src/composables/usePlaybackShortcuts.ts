@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { onBeforeUnmount, onMounted } from "vue";
-import { usePlayer } from "./usePlayer";
-import { useShortcuts, type ShortcutAction } from "./useShortcuts";
+import { usePlayer } from "../stores/usePlayer";
+import { useShortcuts, type ShortcutAction } from "../stores/useShortcuts";
 
 /**
  * 快捷键与托盘菜单的「播放控制」接线。

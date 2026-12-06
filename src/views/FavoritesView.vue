@@ -4,9 +4,9 @@ import TrackList from "../components/TrackList.vue";
 import Icon from "../components/Icon.vue";
 import { api, errorText, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
-import { useLibrary } from "../composables/useLibrary";
-import { usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { useLibrary } from "../stores/useLibrary";
+import { usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
 
 const player = usePlayer();

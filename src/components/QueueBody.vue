@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from "./Icon.vue";
 import { artistText, formatDuration } from "../api";
-import { usePlayer } from "../composables/usePlayer";
+import { usePlayer } from "../stores/usePlayer";
 
 const player = usePlayer();
 const { state } = player;

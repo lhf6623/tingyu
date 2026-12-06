@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import { api, artistText, errorText, maskDuration } from "../api";
-import { useLibrary } from "../composables/useLibrary";
-import { PLAY_MODE_META, usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { useLibrary } from "../stores/useLibrary";
+import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 
 const player = usePlayer();
 const { state, current, progress } = player;

@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
-import { useCache } from "../composables/useCache";
-import { usePlayer } from "../composables/usePlayer";
-import { usePlaylists } from "../composables/usePlaylists";
+import { useCache } from "../stores/useCache";
+import { usePlayer } from "../stores/usePlayer";
+import { usePlaylists } from "../stores/usePlaylists";
 import ScrollArea from "./ScrollArea.vue";
 
 const props = defineProps<{

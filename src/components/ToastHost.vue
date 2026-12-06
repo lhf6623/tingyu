@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useToast } from "../composables/useToast";
+import { useToast } from "../stores/useToast";
 
 /** 全局提示层：挂在应用根上，登录门和主界面共用同一份 toast 队列。 */
 const { toasts } = useToast();

@@ -4,9 +4,9 @@ import { useRouter } from "vue-router";
 import CoverGrid from "../components/CoverGrid.vue";
 import Icon from "../components/Icon.vue";
 import { api, artistText, errorText, type DiscoverArtist, type Playlist } from "../api";
-import { useDiscover } from "../composables/useDiscover";
-import { usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { useDiscover } from "../stores/useDiscover";
+import { usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
 
 const router = useRouter();

@@ -5,8 +5,8 @@ import TrackList from "../components/TrackList.vue";
 import { api, errorText, type Playlist, type Track } from "../api";
 import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { fetchPlaylistFirstPage } from "../composables/usePlaylistFirstPage";
-import { usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/playlist/:kind/:id）；每个 URL 一个实例，不需要再 watch props 重载。

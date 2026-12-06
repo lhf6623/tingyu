@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { api, errorText } from "../api";
-import { useAuth } from "../composables/useAuth";
-import { useCache } from "../composables/useCache";
-import { usePlayer, type PlayMode } from "../composables/usePlayer";
+import { useAuth } from "../stores/useAuth";
+import { useCache } from "../stores/useCache";
+import { usePlayer, type PlayMode } from "../stores/usePlayer";
 import {
   SHORTCUT_LABELS,
   SHORTCUT_ORDER,
   formatCombo,
   useShortcuts,
   type ShortcutAction,
-} from "../composables/useShortcuts";
-import { ACCENTS, THEME_MODES, useTheme } from "../composables/useTheme";
-import { useToast } from "../composables/useToast";
+} from "../stores/useShortcuts";
+import { ACCENTS, THEME_MODES, useTheme } from "../stores/useTheme";
+import { useToast } from "../stores/useToast";
 import { useWindowControls } from "../composables/useWindowControls";
 import ScrollArea from "../components/ScrollArea.vue";
 

@@ -5,7 +5,7 @@ import Icon from "./Icon.vue";
 import { artistText, type ArtistHit, type Track } from "../api";
 import WindowControls from "./WindowControls.vue";
 import { useHistoryNav } from "../composables/useHistoryNav";
-import { useSearch } from "../composables/useSearch";
+import { useSearch } from "../stores/useSearch";
 
 const router = useRouter();
 const { canBack, back: goBack, canForward, forward: goForward } = useHistoryNav();

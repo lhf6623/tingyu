@@ -3,8 +3,8 @@ import { computed, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, artistText, errorText, type AlbumMeta, type Track } from "../api";
-import { usePlayer } from "../composables/usePlayer";
-import { useToast } from "../composables/useToast";
+import { usePlayer } from "../stores/usePlayer";
+import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
 
 // 参数来自路由（/album/:id）；每个 URL 一个实例，不需要再 watch props 重载。

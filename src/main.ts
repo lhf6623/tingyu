@@ -1,9 +1,9 @@
 import { createApp } from "vue";
 import App from "./App.vue";
 import { router } from "./router";
-import { installAuth } from "./composables/useAuth";
-import { usePlayer } from "./composables/usePlayer";
-import { initTheme } from "./composables/useTheme";
+import { installAuth } from "./stores/useAuth";
+import { usePlayer } from "./stores/usePlayer";
+import { initTheme } from "./stores/useTheme";
 import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
 

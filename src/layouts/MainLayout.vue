@@ -6,9 +6,9 @@ import PlayerBar from "../components/PlayerBar.vue";
 import QueuePane from "../components/QueuePane.vue";
 import SideBar from "../components/SideBar.vue";
 import TitleBar from "../components/TitleBar.vue";
-import { useAuth } from "../composables/useAuth";
-import { useCache } from "../composables/useCache";
-import { usePlayer } from "../composables/usePlayer";
+import { useAuth } from "../stores/useAuth";
+import { useCache } from "../stores/useCache";
+import { usePlayer } from "../stores/usePlayer";
 import { usePlaybackShortcuts } from "../composables/usePlaybackShortcuts";
 
 /**

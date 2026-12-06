@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from "../components/Icon.vue";
 import WindowBar from "../components/WindowBar.vue";
-import { useAuth } from "../composables/useAuth";
+import { useAuth } from "../stores/useAuth";
 import ScrollArea from "../components/ScrollArea.vue";
 
 /** 全屏登录门：没有会话时它是唯一的路由页，主界面整层都不挂载。 */
