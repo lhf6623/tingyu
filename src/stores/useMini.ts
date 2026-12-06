@@ -16,15 +16,15 @@ import {
  *
  * 关窗（关闭到托盘）不退出迷你；退出迷你（或按 Esc）才恢复原尺寸。
  * 如果用户在迷你态直接退出应用，normal bounds 已写进 localStorage，
- * 下次启动由 restoreAfterMini() 把窗口拉回正常尺寸，避免一直以 96px 高启动。
+ * 下次启动由 restoreAfterMini() 把窗口拉回正常尺寸，避免一直以胶囊高度启动。
  */
 const MINI_ON_KEY = "tingyu.mini.on";
 const MINI_BOUNDS_KEY = "tingyu.mini.bounds";
 
-export const MINI_WIDTH = 420;
-export const MINI_HEIGHT = 96;
-const MINI_MIN_WIDTH = 360;
-const MINI_MIN_HEIGHT = 88;
+export const MINI_WIDTH = 340;
+export const MINI_HEIGHT = 64;
+const MINI_MIN_WIDTH = 300;
+const MINI_MIN_HEIGHT = 56;
 const NORMAL_MIN_WIDTH = 900;
 const NORMAL_MIN_HEIGHT = 560;
 const NORMAL_WIDTH = 1100;
@@ -152,7 +152,7 @@ export async function enterMini(): Promise<void> {
     }
     await applyMini(win);
   } catch {
-    // 任何一步失败都退回常规态，别留一个 96px 高的半成品窗口。
+    // 任何一步失败都退回常规态，别留一个胶囊高的半成品窗口。
     isMini.value = false;
     try {
       localStorage.removeItem(MINI_ON_KEY);
@@ -206,7 +206,7 @@ export function toggleMini(): void {
 }
 
 /**
- * 启动兜底：上次是在迷你态退出的，插件会记住 420×96 的尺寸。
+ * 启动兜底：上次是在迷你态退出的，插件会记住胶囊尺寸。
  * 这里把窗口拉回进入迷你前的 bounds，并把「迷你中」标记清掉；
  * 正常启动不受影响。
  */

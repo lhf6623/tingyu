@@ -149,6 +149,12 @@ body {
   transition: background-color 0.18s ease;
 }
 
+/* 迷你胶囊自己画 18px 圆角与背景；#app 让出底色，否则四角会露出主界面的米白/深灰。 */
+#app.mini-capsule {
+  background: transparent;
+  border-radius: 18px;
+}
+
 html,
 body {
   -webkit-user-select: none;
