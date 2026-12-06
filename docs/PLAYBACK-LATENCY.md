@@ -80,7 +80,7 @@
 | P3 | `player.rs` | `claim` 改 `CURRENT_SEQ.fetch_max`，晚到的 `stop / idle` 不再把序号退回旧值 |
 | 新增 | `player.rs` + `api.ts` | `player_interrupt`：点歌瞬间让旧曲暂停并锚住 Now Playing 进度，解码器就绪前的几百毫秒不再「界面已换歌、耳朵还是上一首」；不 drop Sink，`Load` 到达时再整体替换 |
 | P2 | `usePlayer.ts` | 取流串行化：在途时新的点击只更新 `pendingIndex`，只加载最终那一首；点击时立刻推进 `cursor`，连点 5 次仍然前进 5 首；`buffering` 期间 `toggle()` 直接返回，不再退化成又一次 load；进度条 seek 限流到 100ms 一次、尾部补发 |
-| UI | `PlayerBar.vue` / `LyricsControls.vue` | 取流期间播放键显示转圈（样式提到 `styles.css` 共用），title 改为「正在加载…」；这一态既不是播放也不是暂停，点击不会触发新的加载 |
+| UI | `PlayerBar.vue` / `LyricsControls.vue` | 取流期间播放键显示三根跳动的音条（`.play-loading`，样式在 `styles.css` 共用），title 改为「正在加载…」；这一态既不是播放也不是暂停，点击不会触发新的加载 |
 
 ### 实测数据（macOS，debug 构建，真机）
 

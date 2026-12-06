@@ -144,7 +144,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
           :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
           @click="player.toggle()"
         >
-          <span v-if="state.buffering" class="play-spinner" />
+          <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
           <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="17" />
         </button>
         <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
