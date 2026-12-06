@@ -160,8 +160,8 @@ pnpm test                 # Rust 单测
 ```
 src/
   components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay MiniPlayer
-                 通用件：TrackList CoverGrid DetailHeader Icon ToastHost
-                 滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现）
+                 通用件：TrackList ListFooter CoverGrid DetailHeader Icon ToastHost
+                 滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现；触底发 load-more）
                  无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
                  启动：BootScreen
   views/         Login / Unlock 与 9 个业务页：Discover Daily Favorites History Search
@@ -172,8 +172,10 @@ src/
                  useSearch useLibrary useTheme useToast useShortcuts（键位表）
                  useMini（迷你窗口进出与启动还原）useDesktopLyrics（桌面歌词开关 / 锁定 / 样式）
   composables/   纯逻辑与接线：usePlaybackShortcuts（快捷键与托盘）useWindowControls（窗口控制 +
-                 macOS 拖拽守卫）useCoverTint（封面主色）useHistoryNav（返回/前进）
-                 useInfiniteScroll（哨兵续页）useFirstPage / usePlaylistFirstPage（首屏请求去重）
+                 macOS 拖拽守卫）useFavoriteToggle（收藏）useSeekBar（进度条拖动）useDismiss（点外面
+                 收起）useTauriEvent（事件订阅）useCoverTint（封面主色）useHistoryNav（返回/前进）
+                 useFirstPage / usePlaylistFirstPage（首屏请求去重）
+  tauriWindow.ts 取当前窗口（浏览器预览下返回 null，调用方退化成无操作）
 ```
 
 ## 歌词来源

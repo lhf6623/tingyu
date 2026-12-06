@@ -6,6 +6,7 @@ import { api, errorText, type Track } from "../api";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
+import ListFooter from "../components/ListFooter.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -86,9 +87,7 @@ function playAll() {
         @play="play"
       />
 
-      <div v-if="loadError && loaded" class="flex min-h-[44px] items-center justify-center text-sm text-faint">
-        <button class="btn-ghost" @click="loadRecent">加载失败，点击重试</button>
-      </div>
+      <ListFooter v-if="loadError && loaded" :error="true" @retry="loadRecent" />
     </section>
   </ScrollArea>
 </template>

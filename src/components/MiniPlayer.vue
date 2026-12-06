@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import Icon from "./Icon.vue";
-import { api, artistText } from "../api";
+import { artistText } from "../api";
+import { currentAppWindow } from "../tauriWindow";
 import { useCoverTint } from "../composables/useCoverTint";
+import { useFavoriteToggle } from "../composables/useFavoriteToggle";
+import { useSeekBar } from "../composables/useSeekBar";
 import { usePointerInside } from "../composables/usePointerInside";
 import { useWindowControls } from "../composables/useWindowControls";
 import { useLibrary } from "../stores/useLibrary";
@@ -23,27 +25,19 @@ const player = usePlayer();
 const { state, current, progress } = player;
 const { close } = useWindowControls();
 const library = useLibrary();
+const favorites = useFavoriteToggle();
 
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
 
 /** 收藏状态和列表共用会话内覆盖；这里不做 toast（窗口只有 340×64，弹层会糊满胶囊）。 */
 const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
-const favoriteBusy = ref(false);
+const favoriteBusy = computed(() => (current.value ? favorites.isPending(current.value.id) : false));
 
-async function toggleFavorite() {
+function toggleFavorite() {
   const track = current.value;
-  if (!track || favoriteBusy.value) return;
-  favoriteBusy.value = true;
-  try {
-    const exists = await api.favoriteExist(track.id);
-    await api.setFavorite(track.id, !exists);
-    library.setFavorite(track.id, !exists);
-  } catch {
-    // 失败就保持原状，心形不翻，用户能看出没成功。
-  } finally {
-    favoriteBusy.value = false;
-  }
+  if (!track) return;
+  void favorites.toggle(track.id, { silent: true });
 }
 
 /** 封面主色和歌词页共用一个取色实现；迷你条打开时才取，没打开过的歌不多下一次下载。 */
@@ -61,32 +55,13 @@ const backdropStyle = computed(() => ({
 
 const subText = computed(() => (current.value ? artistText(current.value) : ""));
 
-const bar = ref<HTMLDivElement | null>(null);
-const seeking = ref(false);
-
-function ratioFromEvent(event: PointerEvent): number {
-  const element = bar.value;
-  if (!element) return 0;
-  const rect = element.getBoundingClientRect();
-  return Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
-}
-
-function onSeekDown(event: PointerEvent) {
-  if (event.button !== 0 || !current.value) return;
-  (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
-  seeking.value = true;
-  player.seek(ratioFromEvent(event));
-}
-
-function onSeekMove(event: PointerEvent) {
-  if (seeking.value) player.seek(ratioFromEvent(event));
-}
-
-function onSeekUp(event: PointerEvent) {
-  if (!seeking.value) return;
-  seeking.value = false;
-  player.seek(ratioFromEvent(event));
-}
+// 进度条贴在胶囊底部，交互和播放栏是同一套。
+const {
+  bar,
+  onPointerDown: onSeekDown,
+  onPointerMove: onSeekMove,
+  onPointerUp: onSeekUp,
+} = useSeekBar({ enabled: () => Boolean(current.value) });
 
 /**
  * macOS 上 acceptFirstMouse 与 start_dragging 会在同一帧抢事件：窗口未聚焦时第一次按下，
@@ -120,19 +95,13 @@ async function onBarPointerDown(event: PointerEvent) {
   if (event.button !== 0) return;
   const target = event.target as HTMLElement | null;
   if (target?.closest("button, .progress")) return;
+  const win = currentAppWindow();
+  if (!win) return;
   if (blurred || !document.hasFocus()) {
-    try {
-      await getCurrentWindow().setFocus();
-    } catch {
-      /* 浏览器预览没有窗口 */
-    }
+    await win.setFocus().catch(() => undefined);
     return;
   }
-  try {
-    await getCurrentWindow().startDragging();
-  } catch {
-    /* 浏览器预览没有窗口 */
-  }
+  await win.startDragging().catch(() => undefined);
 }
 
 function onKeydown(event: KeyboardEvent) {

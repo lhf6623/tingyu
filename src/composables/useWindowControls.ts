@@ -1,8 +1,6 @@
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-
-type AppWindow = ReturnType<typeof getCurrentWindow>;
+import { currentAppWindow } from "../tauriWindow";
 
 /**
  * 窗口控制（最小化 / 最大化 / 关闭）与最大化状态。
@@ -41,7 +39,7 @@ export function installDragFocusGuard() {
   // 这里的捕获阶段拦截会把 Tauri 的拖拽一直吞掉，标题栏就再也拖不动。
   if (!isMacOS()) return;
   // 纯浏览器预览没有 Tauri IPC，也没有拖拽脚本，没必要装。
-  if (!currentWindow()) return;
+  if (!currentAppWindow()) return;
   guardInstalled = true;
 
   window.addEventListener("blur", () => {
@@ -64,27 +62,17 @@ export function installDragFocusGuard() {
       // 未聚焦 => 这次点击只用来激活窗口，掐断传播以免 Tauri 同时启动拖拽。
       event.stopImmediatePropagation();
       event.preventDefault();
-      void currentWindow()?.setFocus().catch(() => {});
+      void currentAppWindow()?.setFocus().catch(() => {});
     },
     true, // 捕获阶段：早于 Tauri 挂在 document 冒泡阶段的 mousedown 监听
   );
-}
-
-// 纯浏览器环境（例如 vite dev 直接预览）没有 Tauri IPC，顶层调用会抛错。
-// 延后到真正要用时再取窗口，缺失时窗口按钮退化为无操作，不影响真实 Tauri 窗口。
-function currentWindow(): AppWindow | null {
-  try {
-    return getCurrentWindow();
-  } catch {
-    return null;
-  }
 }
 
 const maximized = ref(false);
 
 async function sync() {
   try {
-    maximized.value = (await currentWindow()?.isMaximized()) ?? false;
+    maximized.value = (await currentAppWindow()?.isMaximized()) ?? false;
   } catch {
     maximized.value = false;
   }
@@ -97,15 +85,15 @@ function start() {
   started = true;
   void sync();
   // 监听挂到应用生命周期结束：窗口只有一个，没必要反复解绑。
-  void currentWindow()?.onResized(() => void sync());
+  void currentAppWindow()?.onResized(() => void sync());
 }
 
 async function minimize() {
-  await currentWindow()?.minimize();
+  await currentAppWindow()?.minimize();
 }
 
 async function toggleMaximize() {
-  const win = currentWindow();
+  const win = currentAppWindow();
   if (!win) return;
   await win.toggleMaximize();
   await sync();
@@ -113,7 +101,7 @@ async function toggleMaximize() {
 
 /** 走 Tauri 的关闭请求：开了「关闭到托盘」时会被 Rust 侧拦下并隐藏窗口。 */
 async function close() {
-  await currentWindow()?.close();
+  await currentAppWindow()?.close();
 }
 
 /** 打开 WebView 调试控制台（release 构建需要 Cargo 的 devtools feature）。 */

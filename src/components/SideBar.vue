@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import type { Playlist } from "../api";
+import { useDismiss } from "../composables/useDismiss";
 import { useCache } from "../stores/useCache";
 import { usePlayer } from "../stores/usePlayer";
 import { usePlaylists } from "../stores/usePlaylists";
@@ -30,6 +31,10 @@ const {
 } = usePlaylists();
 const menuOpen = ref(false);
 const rootRef = ref<HTMLElement | null>(null);
+// 账号菜单：点侧栏外面的任何地方才收起（侧栏内部点击不关，交给菜单项自己）。
+useDismiss(rootRef, () => {
+  menuOpen.value = false;
+}, { event: "click", capture: false });
 
 type RootTab = "discover" | "favorites" | "history";
 
@@ -103,11 +108,6 @@ function refreshPlaylists() {
   void loadPlaylists(true);
 }
 
-function onDocumentClick(event: MouseEvent) {
-  if (!menuOpen.value) return;
-  if (!rootRef.value?.contains(event.target as Node)) menuOpen.value = false;
-}
-
 // 设置页手动刷新时，侧栏的歌单列表也要跟着重拉。
 // 退出登录也会让 cache 失效，但此时会话已经清掉：不要再去请求歌单。
 watch(
@@ -127,11 +127,8 @@ watch(
 );
 
 onMounted(() => {
-  window.addEventListener("click", onDocumentClick);
   if (props.authenticated) void ensurePlaylists();
 });
-
-onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 </script>
 
 <template>

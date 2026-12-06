@@ -2,10 +2,10 @@ import { ref } from "vue";
 import { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import {
   currentMonitor,
-  getCurrentWindow,
   monitorFromPoint,
   type Monitor,
 } from "@tauri-apps/api/window";
+import { currentAppWindow, type AppWindow } from "../tauriWindow";
 
 /**
  * 迷你播放器：把同一个窗口缩成一条常驻小条。
@@ -48,12 +48,21 @@ export const isMini = ref(false);
 /** 退出迷你时先留胶囊当遮罩，等窗口恢复成大窗后再切主界面。 */
 export const isRestoring = ref(false);
 
-/** 浏览器预览没有 Tauri IPC，取窗口会抛错；返回 null 让调用退化成只切布局。 */
-function currentWindow() {
-  try {
-    return getCurrentWindow();
-  } catch {
-    return null;
+/** 常规窗口的尺寸约束与置顶状态：退出迷你、启动兜底都要放回来。 */
+async function applyNormalChrome(win: AppWindow): Promise<void> {
+  await win.setAlwaysOnTop(false);
+  await win.setResizable(true);
+  await win.setMinSize(new LogicalSize(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT));
+}
+
+/** 放回进入迷你前的 bounds；没有存档（首次进入 / 存档损坏）就用默认尺寸。 */
+async function restoreNormalBounds(win: AppWindow, saved: Bounds | null): Promise<void> {
+  if (saved) {
+    await win.setSize(new LogicalSize(saved.width, saved.height));
+    await win.setPosition(new LogicalPosition(saved.x, saved.y));
+    if (saved.maximized) await win.maximize();
+  } else {
+    await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT));
   }
 }
 
@@ -85,7 +94,7 @@ function readBounds(): Bounds | null {
   }
 }
 
-async function applyMini(win: NonNullable<ReturnType<typeof currentWindow>>): Promise<void> {
+async function applyMini(win: AppWindow): Promise<void> {
   // 先切布局再缩窗口：否则缩的那一刻还是三栏外壳，会闪一下被压扁的主界面。
   isMini.value = true;
   // 以窗口中心定位它所在的显示器。currentMonitor() 在多屏下按光标 / 主屏判断，
@@ -121,7 +130,7 @@ async function applyMini(win: NonNullable<ReturnType<typeof currentWindow>>): Pr
 
 export async function enterMini(): Promise<void> {
   if (isMini.value) return;
-  const win = currentWindow();
+  const win = currentAppWindow();
   if (!win) {
     isMini.value = true;
     return;
@@ -164,16 +173,8 @@ export async function enterMini(): Promise<void> {
     } catch {
       /* ignore */
     }
-    await win.setMinSize(new LogicalSize(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT)).catch(() => undefined);
-    await win.setResizable(true).catch(() => undefined);
-    await win.setAlwaysOnTop(false).catch(() => undefined);
-    if (normal) {
-      await win.setSize(new LogicalSize(normal.width, normal.height)).catch(() => undefined);
-      await win.setPosition(new LogicalPosition(normal.x, normal.y)).catch(() => undefined);
-      if (normal.maximized) await win.maximize().catch(() => undefined);
-    } else {
-      await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT)).catch(() => undefined);
-    }
+    await applyNormalChrome(win).catch(() => undefined);
+    await restoreNormalBounds(win, normal).catch(() => undefined);
   }
 }
 
@@ -184,7 +185,7 @@ export async function exitMini(): Promise<void> {
   } catch {
     /* ignore */
   }
-  const win = currentWindow();
+  const win = currentAppWindow();
   if (!win) {
     // 浏览器预览只有布局：直接切回主界面。
     isMini.value = false;
@@ -197,16 +198,8 @@ export async function exitMini(): Promise<void> {
   const saved = readBounds();
   isRestoring.value = true;
   try {
-    await win.setAlwaysOnTop(false);
-    await win.setResizable(true);
-    await win.setMinSize(new LogicalSize(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT));
-    if (saved) {
-      await win.setSize(new LogicalSize(saved.width, saved.height));
-      await win.setPosition(new LogicalPosition(saved.x, saved.y));
-      if (saved.maximized) await win.maximize();
-    } else {
-      await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT));
-    }
+    await applyNormalChrome(win);
+    await restoreNormalBounds(win, saved);
     // 等一帧多一点，确保 WebView 已经按新尺寸完成布局；隐藏窗口下没有可靠
     // 的 rAF，用定时器兜底。
     await new Promise((resolve) => setTimeout(resolve, RESTORE_SETTLE_MS));
@@ -238,20 +231,12 @@ export async function restoreAfterMini(): Promise<void> {
     return;
   }
   if (!wasMini) return;
-  const win = currentWindow();
+  const win = currentAppWindow();
   if (!win) return;
   const saved = readBounds();
   try {
-    await win.setMinSize(new LogicalSize(NORMAL_MIN_WIDTH, NORMAL_MIN_HEIGHT));
-    await win.setResizable(true);
-    await win.setAlwaysOnTop(false);
-    if (saved) {
-      await win.setSize(new LogicalSize(saved.width, saved.height));
-      await win.setPosition(new LogicalPosition(saved.x, saved.y));
-      if (saved.maximized) await win.maximize();
-    } else {
-      await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT));
-    }
+    await applyNormalChrome(win);
+    await restoreNormalBounds(win, saved);
   } catch {
     /* 恢复失败就交给 Rust 侧 ensure_window_size 的常规兜底 */
   }

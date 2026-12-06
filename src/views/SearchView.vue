@@ -2,10 +2,10 @@
 import { computed, onActivated, onMounted } from "vue";
 import TrackList from "../components/TrackList.vue";
 import { type Track } from "../api";
-import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { usePlayer } from "../stores/usePlayer";
 import { useSearch } from "../stores/useSearch";
 import ScrollArea from "../components/ScrollArea.vue";
+import ListFooter from "../components/ListFooter.vue";
 
 const player = usePlayer();
 const { current } = player;
@@ -40,15 +40,13 @@ function loadMore() {
   void search.runSearch(submitted.value, false);
 }
 
-const { sentinel } = useInfiniteScroll(() => hasMore.value && !loading.value, loadMore);
-
 function play(track: Track, index: number) {
   player.playList(results.value, index);
 }
 </script>
 
 <template>
-  <ScrollArea class="sa-page">
+  <ScrollArea class="sa-page" :can-load="hasMore && !loading" @load-more="loadMore">
     <section class="page flex h-full min-h-0 flex-col pb-6">
       <header class="mb-2 flex min-w-0 items-baseline gap-2.5">
         <h2 class="min-w-0 text-lg font-medium ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
@@ -64,13 +62,7 @@ function play(track: Track, index: number) {
       />
 
       <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
-      <div
-        v-if="loading ? results.length > 0 : hasMore"
-        ref="sentinel"
-        class="flex min-h-[48px] items-center justify-center text-sm text-faint"
-      >
-        <span v-if="loading">加载中…</span>
-      </div>
+      <ListFooter v-if="loading ? results.length > 0 : hasMore" :loading="loading" size="tall" />
     </section>
   </ScrollArea>
 </template>

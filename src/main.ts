@@ -1,7 +1,7 @@
 // 入口分流：主窗口挂路由 / 播放器，桌面歌词窗口只挂歌词视图。
 import { createApp } from "vue";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { installDragFocusGuard } from "./composables/useWindowControls";
+import { currentAppWindow } from "./tauriWindow";
 import "./styles.css";
 // 放在 styles.css 之后：工具类要能盖住全局元素级规则，但改动不到 scoped 样式。
 import "virtual:uno.css";
@@ -15,11 +15,7 @@ import "virtual:uno.css";
  * 在 dev / 生产两套协议下都能直接落到 index.html，query 反而多一层解析。
  */
 function isDesktopLyricsWindow(): boolean {
-  try {
-    if (getCurrentWindow().label === "desktop-lyrics") return true;
-  } catch {
-    // 纯浏览器预览没有 Tauri metadata。
-  }
+  if (currentAppWindow()?.label === "desktop-lyrics") return true;
   return new URLSearchParams(window.location.search).get("view") === "desktop-lyrics";
 }
 

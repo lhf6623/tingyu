@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { artistText, type ArtistHit, type Track } from "../api";
 import WindowControls from "./WindowControls.vue";
+import { useDismiss } from "../composables/useDismiss";
 import { useHistoryNav } from "../composables/useHistoryNav";
 import { useSearch } from "../stores/useSearch";
 
@@ -145,14 +146,8 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-/**
- * 用 pointerdown 捕获阶段判断：比 click 更早，拖拽标题栏、点窗口按钮都能立刻收起。
- * 只把搜索框（含下拉本身）当内部，标题栏其余区域一律算外部。
- */
-function onDocumentPointerDown(event: PointerEvent) {
-  if (!open.value) return;
-  if (!searchBox.value?.contains(event.target as Node)) closeDropdown();
-}
+// 只把搜索框（含下拉本身）当内部，标题栏其余区域点一下（pointerdown 捕获）就收起。
+useDismiss(searchBox, closeDropdown);
 
 /** 点到其它应用或拖窗时浏览器窗口会失焦：收起下拉并记住这次失焦。 */
 function onWindowBlur() {
@@ -172,7 +167,6 @@ function onWindowFocus() {
 }
 
 onMounted(() => {
-  window.addEventListener("pointerdown", onDocumentPointerDown, true);
   window.addEventListener("blur", onWindowBlur);
   window.addEventListener("focus", onWindowFocus);
 });
@@ -180,7 +174,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.clearTimeout(debounce);
   window.clearTimeout(refocusTimer);
-  window.removeEventListener("pointerdown", onDocumentPointerDown, true);
   window.removeEventListener("blur", onWindowBlur);
   window.removeEventListener("focus", onWindowFocus);
 });

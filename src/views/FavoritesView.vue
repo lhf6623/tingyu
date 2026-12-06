@@ -2,8 +2,8 @@
 import { onActivated, onDeactivated, onMounted, ref, watch } from "vue";
 import TrackList from "../components/TrackList.vue";
 import Icon from "../components/Icon.vue";
+import ListFooter from "../components/ListFooter.vue";
 import { api, errorText, type Track } from "../api";
-import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
@@ -52,12 +52,6 @@ async function load(reset: boolean) {
   }
 }
 
-// 滚到底自动续页；失败时停在原地，由用户点重试。
-const { sentinel } = useInfiniteScroll(
-  () => hasMore.value && !loading.value && !loadError.value,
-  () => void load(false),
-);
-
 onMounted(() => void load(true));
 onActivated(() => {
   active.value = true;
@@ -94,7 +88,8 @@ function playAll() {
 </script>
 
 <template>
-  <ScrollArea class="sa-page">
+  <!-- 滚到底自动续页；失败时停在原地，由用户点重试。 -->
+  <ScrollArea class="sa-page" :can-load="hasMore && !loading && !loadError" @load-more="load(false)">
     <section class="page pb-6">
       <header class="mb-4 flex items-baseline gap-2.5">
         <h2 class="text-lg font-medium">我的收藏</h2>
@@ -122,14 +117,12 @@ function playAll() {
       />
 
       <!-- 首屏由 TrackList 显示加载中，这里只管翻页/重试，避免两处同时出现 -->
-      <div
+      <ListFooter
         v-if="loadError || hasMore || (loading && tracks.length)"
-        ref="sentinel"
-        class="flex min-h-[44px] items-center justify-center text-sm text-faint"
-      >
-        <span v-if="loading">加载中…</span>
-        <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
-      </div>
+        :loading="loading"
+        :error="loadError"
+        @retry="load(false)"
+      />
     </section>
   </ScrollArea>
 </template>

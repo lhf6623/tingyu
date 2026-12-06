@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
-import { api, errorText, formatDuration, type Artist, type Track } from "../api";
+import { formatDuration, type Artist, type Track } from "../api";
+import { useDismiss } from "../composables/useDismiss";
+import { useFavoriteToggle } from "../composables/useFavoriteToggle";
 import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
@@ -42,7 +44,7 @@ const router = useRouter();
 const player = usePlayer();
 const { state } = player;
 const library = useLibrary();
-const pending = ref(new Set<string>());
+const favorites = useFavoriteToggle();
 const menu = ref<{ x: number; y: number; track: Track } | null>(null);
 
 function openArtist(artist: Artist, event: MouseEvent) {
@@ -72,22 +74,8 @@ function onCoverClick(track: Track, index: number) {
   coverAction(track, index);
 }
 
-async function toggleFavorite(track: Track) {
-  if (pending.value.has(track.id)) return;
-  pending.value = new Set(pending.value).add(track.id);
-  try {
-    // 先查真实状态再取反，不盲切布尔值。
-    const exists = await api.favoriteExist(track.id);
-    await api.setFavorite(track.id, !exists);
-    library.setFavorite(track.id, !exists);
-    toast.info(exists ? "已取消收藏" : "已收藏");
-  } catch (error) {
-    toast.error(`操作失败：${errorText(error)}`);
-  } finally {
-    const next = new Set(pending.value);
-    next.delete(track.id);
-    pending.value = next;
-  }
+function toggleFavorite(track: Track) {
+  void favorites.toggle(track.id);
 }
 
 function openMenu(track: Track, event: MouseEvent) {
@@ -127,22 +115,14 @@ function queueAppend() {
   closeMenu();
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") closeMenu();
-}
-
-onMounted(() => {
-  window.addEventListener("click", closeMenu);
-  window.addEventListener("contextmenu", closeMenu, true);
-  window.addEventListener("keydown", onKeydown);
-  window.addEventListener("blur", closeMenu);
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener("click", closeMenu);
-  window.removeEventListener("contextmenu", closeMenu, true);
-  window.removeEventListener("keydown", onKeydown);
-  window.removeEventListener("blur", closeMenu);
+// 菜单没有独立浮层容器：点任意位置 / 再右键别处 / Esc / 失焦都收起，
+// 菜单项自己的 click 也会关，重复关一次没有副作用。
+useDismiss(undefined, closeMenu, {
+  event: "click",
+  capture: false,
+  onEscape: true,
+  onBlur: true,
+  onContextMenu: true,
 });
 
 const isCurrent = (track: Track) => props.currentId === track.id;
@@ -178,7 +158,7 @@ function favClass(track: Track): string {
   const favorite = library.isFavorite(track);
   const color = favorite ? "text-accent" : "text-faint";
   // 已收藏常驻；未收藏只在 hover 整行时出现；请求中压暗，但 hover 仍恢复。
-  if (pending.value.has(track.id)) return `${color} opacity-40 group-hover:opacity-100`;
+  if (favorites.isPending(track.id)) return `${color} opacity-40 group-hover:opacity-100`;
   if (favorite) return `${color} opacity-100`;
   return `${color} opacity-0 group-hover:opacity-100`;
 }

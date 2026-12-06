@@ -3,11 +3,11 @@ import { computed, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, isAuthError, type Playlist, type Track } from "../api";
-import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { fetchPlaylistFirstPage } from "../composables/usePlaylistFirstPage";
 import { usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
+import ListFooter from "../components/ListFooter.vue";
 
 // 参数来自路由（/playlist/:kind/:id）；每个 URL 一个实例，不需要再 watch props 重载。
 const props = defineProps<{ id: string; kind: string }>();
@@ -50,11 +50,6 @@ async function load(reset: boolean) {
   }
 }
 
-const { sentinel } = useInfiniteScroll(
-  () => hasMore.value && !loading.value && !loadError.value,
-  () => void load(false),
-);
-
 onMounted(() => void load(true));
 onActivated(() => {
   if (!tracks.value.length && !loading.value) void load(true);
@@ -78,7 +73,7 @@ function play(track: Track, index: number) {
 </script>
 
 <template>
-  <ScrollArea class="sa-page">
+  <ScrollArea class="sa-page" :can-load="hasMore && !loading && !loadError" @load-more="load(false)">
     <section class="page pb-6">
       <DetailHeader
         :cover-url="playlist?.coverUrl"
@@ -101,14 +96,12 @@ function play(track: Track, index: number) {
 
       <!-- 首屏空列表由 TrackList 自己显示「加载中」，这里只负责翻页/重试，
            否则首屏 loading=true 时两处会各显示一个。 -->
-      <div
+      <ListFooter
         v-if="loadError || hasMore || (loading && tracks.length)"
-        ref="sentinel"
-        class="flex min-h-[44px] items-center justify-center text-sm text-faint"
-      >
-        <span v-if="loading">加载中…</span>
-        <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
-      </div>
+        :loading="loading"
+        :error="loadError"
+        @retry="load(false)"
+      />
     </section>
   </ScrollArea>
 </template>

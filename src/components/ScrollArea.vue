@@ -13,9 +13,10 @@ import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef
  * 之所以不把滚动挪进组件：页面被 KeepAlive 缓存，滚动位置是跟着页面实例走的；
  * 外面再套一层真正的滚动容器，就会变成所有页面共用一个滚动区，缓存位置也就丢了。
  *
- * 组件只做两件事：
+ * 组件做三件事：
  * 1. 把子元素的原生滚动条整条变透明（保留 10px 槽位，内容宽度不变）；
- * 2. 在右侧浮一条自绘滑块，只在指针移进滚动区、滚动进行中或拖动时出现。
+ * 2. 在右侧浮一条自绘滑块，只在指针移进滚动区、滚动进行中或拖动时出现；
+ * 3. 滚到底（提前 loadMargin 像素）时发 load-more，要不要续页由调用方决定。
  */
 const props = withDefaults(
   defineProps<{
@@ -23,9 +24,15 @@ const props = withDefaults(
     minThumb?: number;
     /** 滚动停下后多久淡出（ms）。指针还停在滚动区上时不淡出。 */
     idleHideMs?: number;
+    /** 距底多少 px 算「到底」；内容比视口还矮时也算到底，正好补上「一页没装满」。 */
+    loadMargin?: number;
+    /** 调用方的门：只有它为 true 才发 load-more，用来挡加载中 / 已到末页 / 上次失败。 */
+    canLoad?: boolean;
   }>(),
-  { minThumb: 32, idleHideMs: 700 },
+  { minThumb: 32, idleHideMs: 700, loadMargin: 300, canLoad: true },
 );
+
+const emit = defineEmits<{ "load-more": [] }>();
 
 /** 挂到真正的滚动元素上：原生滚动条只在 JS 绑定成功后才隐藏，绑定失败仍有兜底。 */
 const HOST_CLASS = "sa-host";
@@ -50,6 +57,8 @@ let dragStartY = 0;
 let dragStartScroll = 0;
 /** 子元素真的是滚动容器才接管；overflow: hidden 的页面（登录门）不画条。 */
 let hostScrollable = true;
+/** 触底续页的闸门：一次触底只发一次，等滚回底部之外（或换滚动元素）才重新上膛。 */
+let armed = true;
 
 function directChild(): HTMLElement | null {
   const child = root.value?.firstElementChild;
@@ -77,6 +86,7 @@ function bindScroller() {
     if (scroller.value) resizeObserver?.observe(scroller.value);
     visible.value = false;
     dragging.value = false;
+    armed = true;
   }
   measure();
 }
@@ -84,6 +94,8 @@ function bindScroller() {
 function measure() {
   const el = scroller.value;
   if (!el) return;
+  // 内容比视口矮时下面会提前 return，但那正是「一页没装满、该续页」的情况，先判。
+  checkReach();
   if (!hostScrollable) {
     visible.value = false;
     thumbHeight.value = 0;
@@ -105,6 +117,25 @@ function measure() {
   thumbTop.value = (el.scrollTop / maxScroll) * maxTop;
   // 指针已经停在页面上、内容这时才撑出滚动条的情况（首屏数据 / 图片加载完）：直接露面。
   if (hovering) reveal();
+}
+
+/**
+ * 触底续页：真正的滚动元素就在这儿，直接按几何位置判断，不用再挂哨兵元素。
+ * 也不能换成带 rootMargin 的 IntersectionObserver——margin 只扩展 root 的框，
+ * 穿不过这层滚动容器自己的裁剪，等哨兵真的露头时已经晚了一步。
+ */
+function checkReach() {
+  const el = scroller.value;
+  if (!el || !hostScrollable) return;
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - props.loadMargin;
+  // 滚出底部才重新上膛：一次触底只发一次，不能每帧滚动都发。
+  if (!atEnd) {
+    armed = true;
+    return;
+  }
+  if (!armed || !props.canLoad) return;
+  armed = false;
+  emit("load-more");
 }
 
 function scheduleMeasure() {
@@ -225,6 +256,9 @@ onActivated(() => {
 
 /** KeepAlive 把页面摘下来时指针可能还停在上面，别把「悬停中」的状态带回来。 */
 onDeactivated(() => {
+  // 离开页面时重新上膛：回到页面若停在底部，就再续一页，和原来哨兵重新进入视口的效果一致。
+  // 放在 deactivated 而不是 activated，是为了避开首次挂载时 onMounted 已经发过一次的情况。
+  armed = true;
   hovering = false;
   dragPointer = null;
   dragging.value = false;

@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { ref } from "vue";
 import Icon from "./Icon.vue";
-import { api, artistText, errorText, type Track } from "../api";
+import { artistText, type Track } from "../api";
+import { useDismiss } from "../composables/useDismiss";
+import { useFavoriteToggle } from "../composables/useFavoriteToggle";
 import { useLibrary } from "../stores/useLibrary";
 import { usePlayer } from "../stores/usePlayer";
-import { useToast } from "../stores/useToast";
 import ScrollArea from "./ScrollArea.vue";
 
 const player = usePlayer();
 const { state } = player;
 const library = useLibrary();
-const toast = useToast();
+const favorites = useFavoriteToggle();
 
 const pane = ref<HTMLElement | null>(null);
-const pending = ref(new Set<string>());
 
 /** 点非当前曲目切换，点当前曲目暂停/继续。 */
 function onPlayClick(index: number) {
@@ -21,43 +21,19 @@ function onPlayClick(index: number) {
   else player.selectAt(index);
 }
 
-async function toggleFavorite(trackId: string) {
-  if (pending.value.has(trackId)) return;
-  pending.value = new Set(pending.value).add(trackId);
-  try {
-    // 先查真实状态再取反，不盲切布尔值。
-    const exists = await api.favoriteExist(trackId);
-    await api.setFavorite(trackId, !exists);
-    library.setFavorite(trackId, !exists);
-    toast.info(exists ? "已取消收藏" : "已收藏");
-  } catch (error) {
-    toast.error(`操作失败：${errorText(error)}`);
-  } finally {
-    const next = new Set(pending.value);
-    next.delete(trackId);
-    pending.value = next;
-  }
+function toggleFavorite(trackId: string) {
+  void favorites.toggle(trackId);
 }
 
 /** 点面板外、点播放栏那个列表按钮、或窗口失焦都收起。
  *  列表按钮交给它自己的 click 去 toggle，这里不抢先关，避免开了又关。 */
-function onDocPointerDown(event: PointerEvent) {
-  const target = event.target as Node;
-  if (pane.value?.contains(target)) return;
-  if ((target as Element).closest?.("[data-queue-toggle]")) return;
-  if (state.queueOpen) player.toggleQueue();
-}
-function onWindowBlur() {
-  if (state.queueOpen) player.toggleQueue();
-}
-onMounted(() => {
-  window.addEventListener("pointerdown", onDocPointerDown, true);
-  window.addEventListener("blur", onWindowBlur);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener("pointerdown", onDocPointerDown, true);
-  window.removeEventListener("blur", onWindowBlur);
-});
+useDismiss(
+  pane,
+  () => {
+    if (state.queueOpen) player.toggleQueue();
+  },
+  { ignore: "[data-queue-toggle]", onBlur: true },
+);
 
 const isCurrent = (index: number) => index === state.cursor;
 const isPlaying = (index: number) => index === state.cursor && state.playing;
@@ -89,7 +65,7 @@ function favClass(track: Track): string {
   const favorite = library.isFavorite(track);
   const color = favorite ? "text-accent" : "text-muted";
   // 队列里的心形默认都藏着，hover 整行才露；已收藏只换颜色。
-  if (pending.value.has(track.id)) {
+  if (favorites.isPending(track.id)) {
     return `${color} opacity-0 group-hover:opacity-50 hover:bg-surface${favorite ? "" : " hover:text-ink"}`;
   }
   return `${color} opacity-0 group-hover:opacity-100 hover:bg-surface${favorite ? "" : " hover:text-ink"}`;

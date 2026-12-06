@@ -4,11 +4,11 @@ import { useRouter } from "vue-router";
 import DetailHeader from "../components/DetailHeader.vue";
 import TrackList from "../components/TrackList.vue";
 import { api, errorText, type AlbumCard, type ArtistMeta, type Track } from "../api";
-import { useInfiniteScroll } from "../composables/useInfiniteScroll";
 import { usePlayer } from "../stores/usePlayer";
 import { sharedFirstPage } from "../composables/useFirstPage";
 import { useToast } from "../stores/useToast";
 import ScrollArea from "../components/ScrollArea.vue";
+import ListFooter from "../components/ListFooter.vue";
 
 // 参数来自路由（/artist/:id）；每个 URL 一个实例，不需要再 watch props 重载。
 const props = defineProps<{ id: string }>();
@@ -134,11 +134,6 @@ watch(tab, (value) => {
   }
 });
 
-const { sentinel } = useInfiniteScroll(
-  () => canLoadMore.value,
-  () => void loadNextAlbum(),
-);
-
 onMounted(() => void load());
 onActivated(() => {
   // 首次挂载由 onMounted 加载；之后被 KeepAlive 恢复时，失败过的页面自动重试。
@@ -167,7 +162,7 @@ onBeforeUnmount(() => seen.clear());
 </script>
 
 <template>
-  <ScrollArea class="sa-page">
+  <ScrollArea class="sa-page" :can-load="canLoadMore" @load-more="loadNextAlbum">
     <section class="page pb-6">
       <DetailHeader
         :cover-url="artist?.coverUrl"
@@ -247,10 +242,8 @@ onBeforeUnmount(() => seen.clear());
           @play="play"
         />
 
-        <!-- 全部歌曲：每次进入视口拉下一张专辑，加载完移除哨兵 -->
-        <div v-if="canLoadMore" ref="sentinel" class="flex min-h-[44px] items-center justify-center text-xs text-faint">
-          <span v-if="allLoading">加载下一张专辑…</span>
-        </div>
+        <!-- 全部歌曲：触底由 ScrollArea 发 load-more，这里只显示加载提示 -->
+        <ListFooter v-if="canLoadMore" :loading="allLoading" loading-text="加载下一张专辑…" size="dense" />
       </template>
     </section>
   </ScrollArea>

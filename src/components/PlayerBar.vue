@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
-import { api, errorText, maskDuration, type Artist } from "../api";
+import { maskDuration, type Artist } from "../api";
+import { useDismiss } from "../composables/useDismiss";
+import { useFavoriteToggle } from "../composables/useFavoriteToggle";
+import { useSeekBar } from "../composables/useSeekBar";
 import { useDesktopLyrics } from "../stores/useDesktopLyrics";
 import { useLibrary } from "../stores/useLibrary";
 import { useMini } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
-import { useToast } from "../stores/useToast";
 
 const player = usePlayer();
 const { state, current, progress } = player;
 const library = useLibrary();
-const toast = useToast();
+const favorites = useFavoriteToggle();
 const mini = useMini();
 const { open: desktopLyricsOpen, toggle: toggleDesktopLyrics } = useDesktopLyrics();
 const router = useRouter();
@@ -32,74 +34,27 @@ function toggleLyrics() {
   player.toggleLyrics();
 }
 
-const bar = ref<HTMLDivElement | null>(null);
-const dragging = ref(false);
+const { bar, onPointerDown, onPointerMove, onPointerUp } = useSeekBar();
 
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
 
 /** 收藏状态跟列表共用同一份会话内覆盖，心形和列表不会各说各话。 */
 const favorite = computed(() => (current.value ? library.isFavorite(current.value) : false));
-const favoriteBusy = ref(false);
+const favoriteBusy = computed(() => (current.value ? favorites.isPending(current.value.id) : false));
 
-async function toggleFavorite() {
+function toggleFavorite() {
   const track = current.value;
-  if (!track || favoriteBusy.value) return;
-  favoriteBusy.value = true;
-  try {
-    // 先查真实状态再取反，不盲切布尔值。
-    const exists = await api.favoriteExist(track.id);
-    await api.setFavorite(track.id, !exists);
-    library.setFavorite(track.id, !exists);
-    toast.info(exists ? "已取消收藏" : "已收藏");
-  } catch (error) {
-    toast.error(`操作失败：${errorText(error)}`);
-  } finally {
-    favoriteBusy.value = false;
-  }
+  if (!track) return;
+  void favorites.toggle(track.id);
 }
 
 /** 音量只留图标，点开小面板再调；点面板外或窗口失焦即收起。 */
 const volumeOpen = ref(false);
 const volumeBox = ref<HTMLElement | null>(null);
-function onDocPointerDown(event: PointerEvent) {
-  if (volumeOpen.value && !volumeBox.value?.contains(event.target as Node)) volumeOpen.value = false;
-}
-function onWindowBlur() {
+useDismiss(volumeBox, () => {
   volumeOpen.value = false;
-}
-onMounted(() => {
-  window.addEventListener("pointerdown", onDocPointerDown, true);
-  window.addEventListener("blur", onWindowBlur);
-});
-onBeforeUnmount(() => {
-  window.removeEventListener("pointerdown", onDocPointerDown, true);
-  window.removeEventListener("blur", onWindowBlur);
-});
-
-function ratioFromEvent(event: PointerEvent): number {
-  const element = bar.value;
-  if (!element) return 0;
-  const rect = element.getBoundingClientRect();
-  return Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
-}
-
-function onPointerDown(event: PointerEvent) {
-  dragging.value = true;
-  (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-  player.seek(ratioFromEvent(event));
-}
-
-function onPointerMove(event: PointerEvent) {
-  if (!dragging.value) return;
-  player.seek(ratioFromEvent(event));
-}
-
-function onPointerUp(event: PointerEvent) {
-  if (!dragging.value) return;
-  dragging.value = false;
-  player.seek(ratioFromEvent(event));
-}
+}, { onBlur: true });
 
 function onVolume(event: Event) {
   const value = Number((event.target as HTMLInputElement).value) / 100;
@@ -216,7 +171,7 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
               <Icon :name="state.volume > 0 ? 'volume' : 'mute'" :size="14" />
             </button>
             <input
-              class="slider h-[3px] w-[84px] cursor-pointer appearance-none rounded-pill bg-line"
+              class="volume-slider h-[3px] w-[84px] cursor-pointer appearance-none rounded-pill bg-line"
               type="range"
               min="0"
               max="100"
@@ -299,14 +254,3 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
     </div>
   </footer>
 </template>
-
-<style scoped>
-/* 音量滑块的 thumb 必须手写：WKWebView 对 range 的伪元素不认工具类。 */
-.slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--text);
-}
-</style>

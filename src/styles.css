@@ -236,6 +236,17 @@ input {
   outline: none;
 }
 
+/* range 滑块的 thumb 只能手写：WKWebView 按系统原生样式渲染 range，
+ * accent-color 管不到轨道，只有 appearance:none + 自定义 thumb 才跨端一致。
+ * 播放栏的音量和歌词页的音量共用这一份（模板上的 .volume-slider）。 */
+.volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
 /* ---- 滚动条 ----
  * 系统默认是 17px 宽、带上下箭头的灰色轨道，和这套界面完全不搭。
  * 统一成 10px 槽位 + 4px 圆角滑块（border 透明内缩出来的），没有轨道没有按钮，

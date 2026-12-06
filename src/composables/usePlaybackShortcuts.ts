@@ -1,7 +1,7 @@
-import { listen } from "@tauri-apps/api/event";
 import { onBeforeUnmount, onMounted } from "vue";
 import { usePlayer } from "../stores/usePlayer";
 import { useShortcuts, type ShortcutAction } from "../stores/useShortcuts";
+import { useTauriEvent } from "./useTauriEvent";
 
 /**
  * 快捷键与托盘菜单的「播放控制」接线。
@@ -45,37 +45,19 @@ export function usePlaybackShortcuts() {
     shortcuts.dispatch(action);
   }
 
-  let unlistenTray: (() => void) | undefined;
-  let disposed = false;
+  // 托盘菜单的播放控制由 Rust 侧发事件过来，音频元素只在前端。
+  useTauriEvent<string>("tray-player", (action) => {
+    if (action === "toggle") run("toggle");
+    else if (action === "next") run("next");
+    else if (action === "previous") run("previous");
+  });
 
-  /** 注销托盘监听。事件总线可能已经不可用，注销失败不该冒成未处理的 rejection。 */
-  function stopTray() {
-    const stop = unlistenTray;
-    unlistenTray = undefined;
-    if (stop) void Promise.resolve(stop()).catch(() => undefined);
-  }
-
-  onMounted(async () => {
+  onMounted(() => {
     window.addEventListener("keydown", onKeydown);
-    try {
-      // 托盘菜单的播放控制由 Rust 侧发事件过来，音频元素只在前端。
-      unlistenTray = await listen<string>("tray-player", (event) => {
-        if (event.payload === "toggle") run("toggle");
-        else if (event.payload === "next") run("next");
-        else if (event.payload === "previous") run("previous");
-      });
-    } catch {
-      // 没有事件总线（浏览器预览）就只保留键盘这一路，不抛未处理的 rejection。
-      return;
-    }
-    // 等事件总线的这段时间里可能已经退出登录，别把监听留成孤儿。
-    if (disposed) stopTray();
   });
 
   onBeforeUnmount(() => {
-    disposed = true;
     stopListening();
     window.removeEventListener("keydown", onKeydown);
-    stopTray();
   });
 }

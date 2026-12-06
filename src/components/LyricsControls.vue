@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import Icon from "./Icon.vue";
 import { maskDuration } from "../api";
+import { useSeekBar } from "../composables/useSeekBar";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
 /**
@@ -14,36 +15,12 @@ import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 const player = usePlayer();
 const { state, current, progress } = player;
 
-const seekBar = ref<HTMLDivElement | null>(null);
-const dragging = ref(false);
+const { bar, dragging, onPointerDown, onPointerMove, onPointerUp } = useSeekBar({
+  enabled: () => Boolean(current.value),
+});
 
 const modeIcon = computed(() => PLAY_MODE_META[state.mode].icon);
 const modeLabel = computed(() => PLAY_MODE_META[state.mode].label);
-
-function ratioFromEvent(event: PointerEvent): number {
-  const element = seekBar.value;
-  if (!element) return 0;
-  const rect = element.getBoundingClientRect();
-  return Math.min(Math.max((event.clientX - rect.left) / rect.width, 0), 1);
-}
-
-function onPointerDown(event: PointerEvent) {
-  if (!current.value) return;
-  dragging.value = true;
-  (event.target as HTMLElement).setPointerCapture?.(event.pointerId);
-  player.seek(ratioFromEvent(event));
-}
-
-function onPointerMove(event: PointerEvent) {
-  if (!dragging.value) return;
-  player.seek(ratioFromEvent(event));
-}
-
-function onPointerUp(event: PointerEvent) {
-  if (!dragging.value) return;
-  dragging.value = false;
-  player.seek(ratioFromEvent(event));
-}
 
 function onVolume(event: Event) {
   player.setVolume(Number((event.target as HTMLInputElement).value) / 100);
@@ -57,7 +34,7 @@ function onVolume(event: Event) {
         {{ maskDuration(state.position * 1000) }}
       </span>
       <div
-        ref="seekBar"
+        ref="bar"
         class="group relative flex h-[18px] flex-1 cursor-pointer touch-none items-center"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
@@ -119,7 +96,7 @@ function onVolume(event: Event) {
       <div class="ml-1.5 flex items-center gap-2 text-muted">
         <Icon name="volume" :size="16" />
         <input
-          class="volume h-[3px] w-[76px] cursor-pointer appearance-none rounded-pill bg-line"
+          class="volume-slider h-[3px] w-[76px] cursor-pointer appearance-none rounded-pill bg-line"
           type="range"
           min="0"
           max="100"
@@ -131,16 +108,3 @@ function onVolume(event: Event) {
     </div>
   </div>
 </template>
-
-<style scoped>
-/* 和播放栏同一套自定义滑块：Mac 的 WKWebView 会按系统原生样式渲染 range
- * （accent-color 管不到轨道），只有 appearance:none + 自定义 thumb 才跨端一致。
- * 除伪元素外都已走工具类。 */
-.volume::-webkit-slider-thumb {
-  appearance: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--text);
-}
-</style>

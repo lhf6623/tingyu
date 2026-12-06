@@ -72,7 +72,7 @@ export default defineConfig({
     "btn-ghost":
       "inline-flex items-center gap-1 flex-none text-sm text-muted bg-surface rounded-sm px-3 py-1.5 transition-colors enabled:hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed",
 
-    // 列表 / 队列行里的公共构件（TrackList、QueuePane、QueueBody）。
+    // 列表 / 队列行里的公共构件（TrackList、QueuePane、ListFooter）。
     // group / group-cover 这种标记类必须留在模板上，shortcut 里不会写进 DOM。
     "track-row": "flex w-full items-center gap-3 rounded-md",
     "track-cover-btn": "relative flex-none overflow-hidden rounded-sm p-0",

@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 
 /**
  * 窗口未聚焦时的「光标是否在窗口内」状态。
@@ -19,22 +19,13 @@ import { listen } from "@tauri-apps/api/event";
  */
 export function usePointerInside() {
   const inside = ref(false);
-  let unlisten: (() => void) | undefined;
-  let disposed = false;
   let watching = false;
 
-  // 监听只建一次。start 时先清空旧状态，Rust 第一轮检查会把真实状态发回来，
-  // 不会出现「上一轮 true 残留」。
-  void listen<boolean>("window-pointer", (event) => {
-    inside.value = event.payload;
-  })
-    .then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    })
-    .catch(() => {
-      // 浏览器预览没有事件总线。
-    });
+  // 监听只建一次（组件卸载时由 useTauriEvent 解绑）。start 时先清空旧状态，
+  // Rust 第一轮检查会把真实状态发回来，不会出现「上一轮 true 残留」。
+  useTauriEvent<boolean>("window-pointer", (payload) => {
+    inside.value = payload;
+  });
 
   function start() {
     if (watching) return;
@@ -55,9 +46,6 @@ export function usePointerInside() {
   }
 
   onBeforeUnmount(() => {
-    disposed = true;
-    unlisten?.();
-    unlisten = undefined;
     stop();
   });
 
