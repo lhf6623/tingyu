@@ -15,7 +15,7 @@
 | 外壳 | Tauri v2 | Windows WebView2 / macOS WKWebView |
 | 后端 | Rust | 协议、凭据、HTTP、音频解码全部在主进程侧 |
 | 播放 | `rodio` + `stream-download` | 边下边解，音频不落盘 |
-| 前端 | Vue 3 + TS + Vite | 无 UI 框架，手写 CSS |
+| 前端 | Vue 3 + TS + Vite + UnoCSS | 无 UI 框架；样式正从手写 scoped CSS 渐进迁到 UnoCSS 工具类 |
 | 路由 | vue-router 4 | hash 模式，页面参数写在 URL 上（`/playlist/:kind/:id`） |
 | 凭据 | `keyring` crate | Windows 凭据管理器 / macOS Keychain |
 | HTTP | `reqwest` + rustls | 不依赖系统 OpenSSL |
@@ -46,7 +46,8 @@ src/
                  player/ 下再按 state / playback / queue / lyrics / listening 分开
   composables/   纯逻辑与接线：快捷键与托盘、窗口控制、封面取色、历史导航、滚动与首屏去重
   api.ts         invoke 封装与类型
-  styles.css     设计变量（明暗两套）
+  styles.css     设计变量（明暗两套）+ 全局基础样式（滚动条、重置、动画）
+  uno.config.ts  样式入口：设计 token 映射、公共 shortcuts；迁移期与 styles.css 并存
 ```
 
 ## 运行

@@ -19,12 +19,25 @@
   --player-h: 64px;
   /* 整窗圆角：窗口透明后由网页自己画，四角透出桌面 */
   --win-radius: 12px;
-  /* 圆角标度：全站统一走这四档，不再各写各的 px */
+  /* 圆角标度：全站统一走这几档，不再各写各的 px。
+   * xs 给骨架条、小封面这类不该显圆的元素；圆形头像/按钮继续用 50%。 */
+  --r-xs: 4px;
   --r-sm: 8px;
   --r-md: 10px;
   --r-lg: 14px;
   --r-xl: 18px;
   --r-pill: 999px;
+  /* 字号标度：正文 13，其余按用途取档，不再写 12.5 这类中间值 */
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-base: 13px;
+  --fs-lg: 18px;
+  --fs-xl: 20px;
+  --fs-2xl: 22px;
+  --fs-3xl: 25px;
+  /* 歌词标题这类随窗口缩放的大字号 */
+  --fs-hero: clamp(22px, 2.3vw, 30px);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -135,6 +148,16 @@ html[data-theme="dark"][data-accent="amber"] {
   --accent: #d1a054;
 }
 
+/* ---- 媒体叠层 ----
+ * 封面、强调色底、深色浮层上的前景与压暗层：不跟明暗主题翻转，
+ * 保证换什么封面文字都还读得清。 */
+:root {
+  --on-media: #fff;
+  --scrim: rgba(20, 18, 14, 0.62);
+  --scrim-strong: rgba(20, 18, 14, 0.82);
+  --veil: rgba(0, 0, 0, 0.45);
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -172,7 +195,7 @@ body {
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 400;
   line-height: 1.5;
   color: var(--text);
@@ -180,26 +203,10 @@ body {
   overflow: hidden;
 }
 
-/* 页面根节点就是自己的滚动容器。
- * layouts/MainLayout.vue 用「缓存版本 + 完整 URL」当 KeepAlive 的 key，每个页面实例各自一份 DOM，
- * 滚到哪、回退到哪都由实例自己带着；不再需要外面再套一层滚动容器组件。
- * 各 view 的 .page 只补自己需要的（下边距、flex 布局），这条提供公共的尺寸/内边距。 */
-.page {
-  height: 100%;
-  overflow-y: auto;
-  padding: 20px 24px 0;
-}
-
-/* ScrollArea 的两种包裹尺寸：页面撑满内容区；侧栏 / 队列占满剩余高度。
- * 滚动仍由里面的元素负责，这里只负责给自绘滚动条一个定位基准。 */
-.sa-page {
-  height: 100%;
-}
-
-.sa-grow {
-  flex: 1;
-  min-height: 0;
-}
+/* 公共类 .page / .sa-page / .sa-grow / .btn-primary / .btn-ghost / .ellipsis
+ * 已迁到 uno.config.ts 的 shortcuts，类名和用法保持不变。
+ * 页面根节点仍是自己的滚动容器：layouts/MainLayout.vue 用「缓存版本 + 完整 URL」
+ * 当 KeepAlive 的 key，每个页面实例各自一份 DOM，滚到哪由实例自己带着。 */
 
 /* 输入框仍要能正常选字编辑 */
 input,
@@ -217,48 +224,7 @@ button {
   cursor: pointer;
 }
 
-/* ---- 列表页头部按钮 ----
- * 主操作（播放全部）用实心深色，次要操作（刷新/重试）用浅灰底，
- * 各页面统一走这两个类，不再各写一套局部样式。 */
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  font-size: 12px;
-  color: var(--bg);
-  background: var(--text);
-  border-radius: var(--r-md);
-  padding: 6px 14px;
-  transition: opacity 0.13s ease;
-}
-
-.btn-primary:hover:not(:disabled) {
-  opacity: 0.85;
-}
-
-.btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--surface);
-  border-radius: var(--r-sm);
-  padding: 6px 12px;
-  transition: color 0.13s ease, background 0.13s ease;
-}
-
-.btn-ghost:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.btn-primary:disabled,
-.btn-ghost:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
+/* 列表页主操作 / 次要操作按钮：shortcuts 里的 .btn-primary / .btn-ghost。 */
 
 input {
   font: inherit;
@@ -266,12 +232,6 @@ input {
   background: none;
   border: none;
   outline: none;
-}
-
-.ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---- 滚动条 ----

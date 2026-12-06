@@ -7,6 +7,8 @@ import { restoreAfterMini } from "./stores/useMini";
 import { initTheme } from "./stores/useTheme";
 import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
+// 放在 styles.css 之后：工具类要能盖住全局元素级规则，但改动不到 scoped 样式。
+import "virtual:uno.css";
 
 // 挂载前先落主题属性，首屏不会按旧配色闪一下。
 initTheme();
