@@ -7,7 +7,7 @@ import { useCoverTint } from "../composables/useCoverTint";
 import { usePointerInside } from "../composables/usePointerInside";
 import { useWindowControls } from "../composables/useWindowControls";
 import { useLibrary } from "../stores/useLibrary";
-import { exitMini, isMini } from "../stores/useMini";
+import { exitMini, isMini, isRestoring } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 
 /**
@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
     <div
       v-if="isMini"
       class="mini"
-      :class="{ 'pointer-inside': pointerInside }"
+      :class="{ 'pointer-inside': pointerInside, restoring: isRestoring }"
       :style="capsuleStyle"
       @pointerdown="onBarPointerDown"
     >
@@ -561,5 +561,15 @@ onBeforeUnmount(() => {
 
 .mini-capsule-leave-to {
   opacity: 0;
+}
+
+/* 还原大窗的这几十毫秒里，胶囊先当整窗遮罩：内容收掉，只留背景和遮罩，
+ * 避免 300×64 的布局被直接拉成整窗。等窗口到位、isMini 置 false 后再淡出。 */
+.mini.restoring .content,
+.mini.restoring .progress,
+.mini-capsule-leave-active .content,
+.mini-capsule-leave-active .progress {
+  opacity: 0;
+  visibility: hidden;
 }
 </style>

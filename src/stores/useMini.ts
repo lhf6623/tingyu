@@ -32,6 +32,8 @@ const NORMAL_HEIGHT = 720;
 const SCREEN_MARGIN = 24;
 /** 最大化窗口先还原再量尺寸；unmaximize 是异步动画，给一帧多一点时间落定。 */
 const UNMAXIMIZE_SETTLE_MS = 320;
+/** 退出迷你时窗口先还原，等尺寸落进 WebView 布局再切主界面。 */
+const RESTORE_SETTLE_MS = 40;
 
 type Bounds = {
   x: number;
@@ -42,6 +44,9 @@ type Bounds = {
 };
 
 export const isMini = ref(false);
+
+/** 退出迷你时先留胶囊当遮罩，等窗口恢复成大窗后再切主界面。 */
+export const isRestoring = ref(false);
 
 /** 浏览器预览没有 Tauri IPC，取窗口会抛错；返回 null 让调用退化成只切布局。 */
 function currentWindow() {
@@ -173,16 +178,24 @@ export async function enterMini(): Promise<void> {
 }
 
 export async function exitMini(): Promise<void> {
-  if (!isMini.value) return;
-  isMini.value = false;
+  if (!isMini.value || isRestoring.value) return;
   try {
     localStorage.removeItem(MINI_ON_KEY);
   } catch {
     /* ignore */
   }
   const win = currentWindow();
-  if (!win) return;
+  if (!win) {
+    // 浏览器预览只有布局：直接切回主界面。
+    isMini.value = false;
+    return;
+  }
+
+  // 关键顺序：先把窗口还原到正常尺寸，迷你层继续盖着，等尺寸落进 WebView
+  // 布局后再把 isMini 置 false。反过来（先切布局再拉窗口）主界面会先按
+  // 300×64 排一遍，然后被窗口拉大，看起来就是「还原时界面已经开始变形」。
   const saved = readBounds();
+  isRestoring.value = true;
   try {
     await win.setAlwaysOnTop(false);
     await win.setResizable(true);
@@ -194,9 +207,15 @@ export async function exitMini(): Promise<void> {
     } else {
       await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT));
     }
+    // 等一帧多一点，确保 WebView 已经按新尺寸完成布局；隐藏窗口下没有可靠
+    // 的 rAF，用定时器兜底。
+    await new Promise((resolve) => setTimeout(resolve, RESTORE_SETTLE_MS));
   } catch {
     // 恢复失败时窗口至少还是可用尺寸（最小尺寸已放回 900×560）。
     await win.setSize(new LogicalSize(NORMAL_WIDTH, NORMAL_HEIGHT)).catch(() => undefined);
+  } finally {
+    isMini.value = false;
+    isRestoring.value = false;
   }
 }
 
