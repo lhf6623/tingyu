@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { api, errorText } from "../api";
+import { api, errorText, type LyricDisplayMode, type LyricFontFamily, type LyricOrientation } from "../api";
+import Icon from "../components/Icon.vue";
+import {
+  LYRIC_FONT_OPTIONS,
+  hexToRgb,
+  lyricFontStack,
+  rgbaFromHex,
+} from "../lyricsStyle";
 import { useAuth } from "../stores/useAuth";
 import { useCache } from "../stores/useCache";
+import { useDesktopLyrics } from "../stores/useDesktopLyrics";
 import { usePlayer, type PlayMode } from "../stores/usePlayer";
 import {
   SHORTCUT_LABELS,
@@ -24,6 +32,15 @@ const version = __APP_VERSION__;
 
 const player = usePlayer();
 const { state } = player;
+const {
+  open: desktopLyricsOpen,
+  locked: desktopLyricsLocked,
+  settings: lyricsSettings,
+  toggle: toggleDesktopLyrics,
+  setLocked: setDesktopLyricsLocked,
+  updateSettings: updateLyricsSettings,
+  resetSettings: resetLyricsSettings,
+} = useDesktopLyrics();
 const toast = useToast();
 const cache = useCache();
 const { openDevtools } = useWindowControls();
@@ -46,6 +63,61 @@ function keyText(action: ShortcutAction): string {
 }
 
 const cacheBytes = ref(0);
+
+const backgroundTransparencyPercent = computed(() =>
+  Math.round((1 - lyricsSettings.backgroundOpacity) * 100),
+);
+
+/**
+ * 设置页里的迷你预览：和歌词窗共用同一套字体栈、颜色换算和阴影规则，
+ * 改完立刻能看到效果，不用先打开歌词窗。
+ */
+const lyricsPreviewStyle = computed<Record<string, string>>(() => {
+  const textRgb = hexToRgb(lyricsSettings.textColor);
+  const transparent = lyricsSettings.backgroundOpacity <= 0.001;
+  return {
+    fontFamily: lyricFontStack(lyricsSettings.fontFamily),
+    color: "rgb(" + textRgb + ")",
+    backgroundColor: rgbaFromHex(lyricsSettings.backgroundColor, lyricsSettings.backgroundOpacity, [18, 18, 23]),
+    backgroundImage: transparent
+      ? "none"
+      : "linear-gradient(180deg, rgba(255,255,255,.045), transparent 62%), radial-gradient(120% 180% at 16% 0%, rgba(255,255,255,.10), transparent 56%)",
+    boxShadow: transparent ? "none" : "inset 0 0 0 1px rgba(255,255,255,.12)",
+    "--preview-font-size": String(lyricsSettings.fontSize) + "px",
+    "--preview-text-rgb": textRgb,
+  };
+});
+
+function setLyricsOrientation(orientation: LyricOrientation): void {
+  updateLyricsSettings({ orientation });
+}
+
+function setLyricsMode(mode: LyricDisplayMode): void {
+  updateLyricsSettings({ mode });
+}
+
+function setLyricsFontFamily(event: Event): void {
+  updateLyricsSettings({ fontFamily: (event.target as HTMLSelectElement).value as LyricFontFamily });
+}
+
+function setLyricsFontSize(event: Event): void {
+  updateLyricsSettings({ fontSize: Number((event.target as HTMLInputElement).value) });
+}
+
+function setLyricsBackgroundOpacity(event: Event): void {
+  // 滑块展示的是「透明度」：100% = 完全透明，0% = 实色；存储仍是 opacity。
+  updateLyricsSettings({
+    backgroundOpacity: 1 - Number((event.target as HTMLInputElement).value) / 100,
+  });
+}
+
+function setLyricsTextColor(event: Event): void {
+  updateLyricsSettings({ textColor: (event.target as HTMLInputElement).value });
+}
+
+function setLyricsBackgroundColor(event: Event): void {
+  updateLyricsSettings({ backgroundColor: (event.target as HTMLInputElement).value });
+}
 
 const modeText = computed(() => {
   const map: Record<PlayMode, string> = {
@@ -107,6 +179,262 @@ onMounted(() => void refreshCache());
   <ScrollArea class="sa-page">
     <section class="page pb-6 [container-type:inline-size]">
       <header class="mb-4.5"><h2 class="text-lg font-medium">设置</h2></header>
+
+      <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h3 class="text-sm font-medium text-muted">桌面歌词</h3>
+            <p class="mt-1 text-xs leading-[1.7] text-faint">
+              独立置顶歌词窗。下面的样式会实时同步到歌词窗，改动自动保存。
+            </p>
+          </div>
+          <button
+            class="flex-none rounded-sm bg-panel px-3 py-1 text-sm text-muted transition-colors hover:text-ink"
+            @click="resetLyricsSettings"
+          >
+            恢复默认
+          </button>
+        </div>
+
+        <div class="lyrics-layout mt-3.5 grid gap-4">
+          <div class="min-w-0">
+            <div class="lyrics-preview-stage">
+              <div
+                class="lyrics-preview"
+                :style="lyricsPreviewStyle"
+                :class="{
+                  'is-clear': lyricsSettings.backgroundOpacity <= 0.001,
+                  'is-double': lyricsSettings.mode === 'double',
+                  'is-vertical': lyricsSettings.orientation === 'vertical',
+                }"
+              >
+                <template v-if="lyricsSettings.orientation === 'vertical'">
+                  <div v-if="lyricsSettings.mode === 'double'" class="preview-vslots">
+                    <div class="preview-vslot is-top">
+                      <div class="preview-vcol is-next">来抚慰我心</div>
+                    </div>
+                    <div class="preview-vslot is-bottom">
+                      <div class="preview-vcol is-current">看她的温柔</div>
+                      <div v-if="lyricsSettings.showTranslation" class="preview-vcol is-translation">
+                        Look at her
+                      </div>
+                    </div>
+                  </div>
+                  <div v-else class="preview-vtext">
+                    <div class="preview-vcol is-current">看她的温柔</div>
+                    <div v-if="lyricsSettings.showTranslation" class="preview-vcol is-translation">
+                      Look at her
+                    </div>
+                  </div>
+                </template>
+                <template v-else>
+                  <div v-if="lyricsSettings.mode === 'double'" class="preview-next">来抚慰我的心伤</div>
+                  <div class="preview-current-block">
+                    <div class="preview-current">看她的温柔善良</div>
+                    <div v-if="lyricsSettings.showTranslation" class="preview-translation">
+                      Look at her gentle kindness
+                    </div>
+                  </div>
+                </template>
+              </div>
+              <span class="preview-tag">实时预览</span>
+            </div>
+
+            <div class="mt-3 rounded-md bg-shell px-3 py-1">
+              <div class="flex items-center justify-between py-1.5">
+                <span class="text-base">显示桌面歌词</span>
+                <button
+                  class="relative h-[19px] w-[34px] flex-none rounded-lg transition-colors"
+                  :class="desktopLyricsOpen ? 'bg-accent' : 'bg-line'"
+                  :aria-pressed="desktopLyricsOpen"
+                  title="独立置顶歌词窗，可锁定 / 鼠标穿透"
+                  @click="toggleDesktopLyrics"
+                >
+                  <span
+                    class="absolute left-0.5 top-0.5 h-[15px] w-[15px] rounded-full bg-panel transition-transform"
+                    :class="desktopLyricsOpen ? 'translate-x-[15px]' : ''"
+                  />
+                </button>
+              </div>
+              <div class="flex items-center justify-between py-1.5">
+                <span class="text-base" :class="desktopLyricsOpen ? '' : 'text-faint'">锁定（鼠标穿透）</span>
+                <button
+                  class="relative h-[19px] w-[34px] flex-none rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                  :class="desktopLyricsLocked && desktopLyricsOpen ? 'bg-accent' : 'bg-line'"
+                  :aria-pressed="desktopLyricsLocked && desktopLyricsOpen"
+                  :disabled="!desktopLyricsOpen"
+                  title="锁定后歌词窗忽略鼠标，适合边工作边看"
+                  @click="setDesktopLyricsLocked(!desktopLyricsLocked)"
+                >
+                  <span
+                    class="absolute left-0.5 top-0.5 h-[15px] w-[15px] rounded-full bg-panel transition-transform"
+                    :class="desktopLyricsLocked && desktopLyricsOpen ? 'translate-x-[15px]' : ''"
+                  />
+                </button>
+              </div>
+              <p class="pb-1.5 pt-0.5 text-xs leading-[1.7] text-faint">
+                锁定后歌词窗忽略鼠标；解锁可在本页或托盘菜单操作。
+              </p>
+            </div>
+          </div>
+
+          <div class="min-w-0 rounded-md bg-shell px-3 py-1">
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">展示方向</span>
+              <div class="flex gap-0.5 rounded-md bg-surface p-[3px]">
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    lyricsSettings.orientation === 'horizontal'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="setLyricsOrientation('horizontal')"
+                >
+                  横向
+                </button>
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    lyricsSettings.orientation === 'vertical'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="setLyricsOrientation('vertical')"
+                >
+                  竖向
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">展示模式</span>
+              <div class="flex gap-0.5 rounded-md bg-surface p-[3px]">
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    lyricsSettings.mode === 'single'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="setLyricsMode('single')"
+                >
+                  {{ lyricsSettings.orientation === 'vertical' ? '一竖' : '单行' }}
+                </button>
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    lyricsSettings.mode === 'double'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="setLyricsMode('double')"
+                >
+                  {{ lyricsSettings.orientation === 'vertical' ? '两竖' : '双行' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">字体</span>
+              <span class="relative flex items-center">
+                <select
+                  class="appearance-none rounded-sm bg-surface py-1 pl-2.5 pr-7 text-sm text-muted outline-none transition-colors hover:text-ink"
+                  :value="lyricsSettings.fontFamily"
+                  aria-label="歌词字体"
+                  @change="setLyricsFontFamily"
+                >
+                  <option v-for="font in LYRIC_FONT_OPTIONS" :key="font.value" :value="font.value">
+                    {{ font.label }}
+                  </option>
+                </select>
+                <Icon name="down" :size="12" class="pointer-events-none absolute right-2 text-faint" />
+              </span>
+            </div>
+
+            <div class="py-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-base">字号</span>
+                <span class="text-xs tabular-nums text-faint">{{ lyricsSettings.fontSize }}px</span>
+              </div>
+              <input
+                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill bg-line"
+                type="range"
+                min="14"
+                max="40"
+                step="1"
+                :value="lyricsSettings.fontSize"
+                aria-label="歌词字号"
+                @input="setLyricsFontSize"
+              />
+            </div>
+
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">字体颜色</span>
+              <span class="flex items-center gap-2">
+                <input
+                  class="color-swatch"
+                  type="color"
+                  :value="lyricsSettings.textColor"
+                  aria-label="字体颜色"
+                  @input="setLyricsTextColor"
+                />
+                <span class="w-[58px] text-right text-xs tabular-nums text-faint">
+                  {{ lyricsSettings.textColor.toUpperCase() }}
+                </span>
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">背景颜色</span>
+              <span class="flex items-center gap-2">
+                <input
+                  class="color-swatch"
+                  type="color"
+                  :value="lyricsSettings.backgroundColor"
+                  aria-label="背景颜色"
+                  @input="setLyricsBackgroundColor"
+                />
+                <span class="w-[58px] text-right text-xs tabular-nums text-faint">
+                  {{ lyricsSettings.backgroundColor.toUpperCase() }}
+                </span>
+              </span>
+            </div>
+
+            <div class="py-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-base">背景透明度</span>
+                <span class="text-xs tabular-nums text-faint">{{ backgroundTransparencyPercent }}%</span>
+              </div>
+              <input
+                class="lyrics-range mt-1.5 w-full cursor-pointer appearance-none rounded-pill bg-line"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                :value="backgroundTransparencyPercent"
+                aria-label="歌词背景透明度"
+                @input="setLyricsBackgroundOpacity"
+              />
+            </div>
+
+            <div class="flex items-center justify-between py-1.5">
+              <span class="text-base">显示翻译</span>
+              <button
+                class="relative h-[19px] w-[34px] flex-none rounded-lg transition-colors"
+                :class="lyricsSettings.showTranslation ? 'bg-accent' : 'bg-line'"
+                :aria-pressed="lyricsSettings.showTranslation"
+                @click="updateLyricsSettings({ showTranslation: !lyricsSettings.showTranslation })"
+              >
+                <span
+                  class="absolute left-0.5 top-0.5 h-[15px] w-[15px] rounded-full bg-panel transition-transform"
+                  :class="lyricsSettings.showTranslation ? 'translate-x-[15px]' : ''"
+                />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div class="cols grid grid-cols-2 items-start gap-x-3.5">
         <div class="min-w-0">
@@ -331,5 +659,217 @@ onMounted(() => void refreshCache());
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 桌面歌词设置：宽卡片内部两栏（预览 / 控件），窄窗口自动落成一栏。 */
+@container (min-width: 720px) {
+  .lyrics-layout {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  }
+}
+
+.lyrics-preview-stage {
+  position: relative;
+  display: flex;
+  min-height: 172px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 10px;
+  padding: 14px;
+  background:
+    radial-gradient(100% 120% at 14% 0%, rgba(255, 255, 255, 0.12), transparent 55%),
+    linear-gradient(135deg, #26262f, #3a302c 55%, #18181d);
+}
+
+.lyrics-preview {
+  display: flex;
+  width: 100%;
+  min-height: 132px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  border-radius: 0;
+  padding: 16px 18px;
+  text-align: center;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.6),
+    0 0 12px rgba(0, 0, 0, 0.32);
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease;
+}
+
+.preview-current-block {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.preview-current {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--preview-font-size, 22px);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 双行和歌词窗一致：左上当前句、右下下一句，两句同字号、同字重。 */
+.lyrics-preview.is-double {
+  gap: 6px;
+}
+
+.lyrics-preview.is-double .preview-next {
+  align-self: flex-start;
+  max-width: 82%;
+  text-align: left;
+}
+
+.lyrics-preview.is-double .preview-current-block {
+  align-self: flex-end;
+  width: 100%;
+  max-width: 92%;
+  align-items: flex-end;
+  text-align: right;
+}
+
+/* 竖向展示：预览本身收成一条窄高窗，文字竖排。
+ * 一竖居中；两竖和横向双行一样，左上 / 右下两个固定位置。 */
+.lyrics-preview.is-vertical {
+  width: 132px;
+  height: 140px;
+  min-height: 140px;
+  padding: 12px 10px;
+}
+
+.preview-vslots {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-vslot {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+}
+
+.preview-vslot.is-top {
+  top: 0;
+  left: 0;
+  align-items: flex-start;
+}
+
+.preview-vslot.is-bottom {
+  right: 0;
+  bottom: 0;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+}
+
+.preview-vtext {
+  display: flex;
+  height: 100%;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.preview-vcol {
+  writing-mode: vertical-rl;
+  max-height: 100%;
+  overflow: hidden;
+  font-size: min(var(--preview-font-size, 22px), 18px);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.45);
+  white-space: nowrap;
+}
+
+.preview-vcol.is-current {
+  color: rgb(var(--preview-text-rgb, 255, 255, 255));
+}
+
+.preview-vcol.is-translation {
+  font-size: min(calc(var(--preview-font-size, 22px) * 0.5), 12px);
+  color: rgb(var(--preview-text-rgb, 255, 255, 255));
+}
+
+.preview-vcol.is-next {
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.32);
+}
+
+.preview-translation {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: max(10px, calc(var(--preview-font-size, 22px) * 0.56));
+  line-height: 1.4;
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.62);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview-next {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--preview-font-size, 22px);
+  font-weight: 400;
+  line-height: 1.3;
+  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.55);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview-tag {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+/* range 的 thumb 只能写伪元素；轨道高度沿用 bg-line。 */
+.lyrics-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+/* 原生 color input 收成一个干净色块；点击仍会打开系统取色器。 */
+.color-swatch {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.color-swatch::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-swatch::-webkit-color-swatch {
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
 }
 </style>

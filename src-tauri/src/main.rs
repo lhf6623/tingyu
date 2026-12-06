@@ -4,6 +4,7 @@ mod api;
 mod auth;
 mod commands;
 mod cover;
+mod desktop_lyrics;
 mod login;
 mod lyrics;
 mod media;
@@ -17,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use commands::AppState;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WindowEvent};
 
@@ -51,9 +52,41 @@ fn show_in_mode(app: &tauri::AppHandle, mode: &str) {
     });
 }
 
+/// 桌面歌词窗的「设置」按钮：把主窗口从托盘 / 迷你态唤回来，再通知前端切到设置页。
+/// 等形状切回主窗口后再发导航事件，避免设置页先在迷你尺寸里闪一下。
+#[tauri::command]
+fn desktop_lyrics_open_settings(app: tauri::AppHandle) {
+    show_in_mode(&app, "main");
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(220));
+        let _ = handle.emit("open-settings", ());
+    });
+}
+
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let show_main_item = MenuItem::with_id(app, "show-main", "显示主窗口", true, None::<&str>)?;
     let show_mini_item = MenuItem::with_id(app, "show-mini", "显示迷你窗口", true, None::<&str>)?;
+    let lyrics_toggle = MenuItem::with_id(
+        app,
+        "lyrics-toggle",
+        "显示 / 隐藏桌面歌词",
+        true,
+        None::<&str>,
+    )?;
+    let lyrics_lock = MenuItem::with_id(
+        app,
+        "lyrics-lock",
+        "锁定 / 解锁鼠标穿透",
+        true,
+        None::<&str>,
+    )?;
+    let lyrics_menu = Submenu::with_items(
+        app,
+        "桌面歌词",
+        true,
+        &[&lyrics_toggle, &lyrics_lock],
+    )?;
     let prev = MenuItem::with_id(app, "prev", "上一首", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "播放 / 暂停", true, None::<&str>)?;
     let next = MenuItem::with_id(app, "next", "下一首", true, None::<&str>)?;
@@ -63,6 +96,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         &[
             &show_main_item,
             &show_mini_item,
+            &lyrics_menu,
             &PredefinedMenuItem::separator(app)?,
             &prev,
             &toggle,
@@ -79,6 +113,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show-main" => show_in_mode(app, "main"),
             "show-mini" => show_in_mode(app, "mini"),
+            "lyrics-toggle" => desktop_lyrics::toggle_from_tray(app),
+            "lyrics-lock" => desktop_lyrics::toggle_lock_from_tray(app),
             "prev" => emit_player(app, "previous"),
             "toggle" => emit_player(app, "toggle"),
             "next" => emit_player(app, "next"),
@@ -158,6 +194,9 @@ fn main() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(state_flags)
+                // 桌面歌词窗自己存逻辑坐标，且按需打开：交给插件会把「上次显示」
+                // 一起恢复，启动时可能被自动弹出来，位置也会被物理像素覆盖。
+                .with_denylist(&[desktop_lyrics::LABEL])
                 .build(),
         )
         // 全局快捷键：注册/注销由前端经 JS API 调用，回调也回前端统一走播放编排。
@@ -217,6 +256,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             pointer::start_window_pointer_watch,
             pointer::stop_window_pointer_watch,
+            desktop_lyrics_open_settings,
+            desktop_lyrics::desktop_lyrics_open,
+            desktop_lyrics::desktop_lyrics_close,
+            desktop_lyrics::desktop_lyrics_set_locked,
+            desktop_lyrics::desktop_lyrics_status,
+            desktop_lyrics::desktop_lyrics_settings,
+            desktop_lyrics::desktop_lyrics_save_settings,
             commands::auth_status,
             commands::restore_session,
             commands::forget_session,
@@ -252,7 +298,14 @@ fn main() {
             player::player_set_volume,
             player::player_idle,
             player::player_queue_meta,
+            player::player_snapshot,
         ])
-        .run(tauri::generate_context!())
-        .expect("应用启动失败");
+        .build(tauri::generate_context!())
+        .expect("应用启动失败")
+        .run(|app, event| {
+            // 桌面歌词窗口是隐藏而不是销毁的，退出事件是最后一次可靠的落盘时机。
+            if let tauri::RunEvent::Exit = event {
+                desktop_lyrics::save_bounds(app);
+            }
+        });
 }

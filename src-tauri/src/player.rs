@@ -44,10 +44,54 @@ pub const EVENT_READY: &str = "player-ready";
 pub const EVENT_TICK: &str = "player-tick";
 pub const EVENT_ENDED: &str = "player-ended";
 pub const EVENT_ERROR: &str = "player-error";
+/// 换歌 / 停播 / 恢复现场时广播一次完整曲目；tick 只带时钟，不带元数据。
+pub const EVENT_TRACK: &str = "player-track";
 
 /// 每次换歌 / 停止 / 恢复现场都会自增。在途的 prepare 和过期事件都靠它丢弃：
 /// 快速连点切歌时，`spawn_blocking` 的完成顺序不一定等于发起顺序。
 static CURRENT_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// 当前曲目与播放状态的可读副本。
+///
+/// 播放状态靠事件推给所有 WebView，但 tick 里没有曲目元数据：桌面歌词窗口
+/// 打开 / 重新显示时，不能等下一次换歌才知道「现在播的是哪首」。这份快照
+/// 给 player_snapshot 命令用，player-track 事件负责在变化时通知各窗口。
+#[derive(Serialize, Clone, Default, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub seq: u64,
+    pub track: Option<Track>,
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub playing: bool,
+    pub buffering: bool,
+}
+
+static SNAPSHOT: OnceLock<Mutex<Snapshot>> = OnceLock::new();
+
+fn snapshot_cell() -> &'static Mutex<Snapshot> {
+    SNAPSHOT.get_or_init(|| Mutex::new(Snapshot::default()))
+}
+
+fn current_snapshot() -> Snapshot {
+    match snapshot_cell().lock() {
+        Ok(guard) => guard.clone(),
+        Err(poisoned) => poisoned.into_inner().clone(),
+    }
+}
+
+fn update_snapshot<F: FnOnce(&mut Snapshot)>(update: F) {
+    if let Ok(mut guard) = snapshot_cell().lock() {
+        update(&mut guard);
+    }
+}
+
+fn publish_snapshot(app: &AppHandle, snapshot: Snapshot) {
+    if let Ok(mut guard) = snapshot_cell().lock() {
+        *guard = snapshot.clone();
+    }
+    let _ = app.emit(EVENT_TRACK, snapshot);
+}
 
 fn claim(seq: u64) {
     // 必须单调递增：同步命令在排队后可能晚到，用 store 会把序号退回旧值，
@@ -265,6 +309,17 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
 
                     if let Some(cur) = &current {
                         media::set_track(&app, now_playing(cur, 0.0, true));
+                        publish_snapshot(
+                            &app,
+                            Snapshot {
+                                seq,
+                                track: Some(cur.track.clone()),
+                                position: 0.0,
+                                duration,
+                                playing: true,
+                                buffering: false,
+                            },
+                        );
                     }
                     let _ = app.emit(
                         EVENT_READY,
@@ -286,6 +341,11 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                         let position = active.get_pos().as_secs_f64();
                         active.pause();
                         media::set_position(&app, position, false);
+                        update_snapshot(|snapshot| {
+                            snapshot.position = position;
+                            snapshot.playing = false;
+                            snapshot.buffering = true;
+                        });
                     }
                     started_at = None;
                     ended_sent = true;
@@ -341,6 +401,17 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     started_at = None;
                     ended_sent = true;
                     media::clear_info(&app);
+                    publish_snapshot(
+                        &app,
+                        Snapshot {
+                            seq,
+                            track: None,
+                            position: 0.0,
+                            duration: None,
+                            playing: false,
+                            buffering: false,
+                        },
+                    );
                     let _ = app.emit(
                         EVENT_TICK,
                         PlaybackState {
@@ -403,12 +474,21 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
 }
 
 fn emit_tick(app: &AppHandle, seq: u64, position: f64, current: Option<&Current>, playing: bool) {
+    let duration = current.and_then(|cur| cur.duration);
+    // 播放时钟顺便回写快照：新窗口打开 / 暂停时都能拿到最后一帧位置。
+    update_snapshot(|snapshot| {
+        snapshot.seq = seq;
+        snapshot.position = position;
+        snapshot.duration = duration;
+        snapshot.playing = playing;
+        snapshot.buffering = false;
+    });
     let _ = app.emit(
         EVENT_TICK,
         PlaybackState {
             seq,
             position,
-            duration: current.and_then(|cur| cur.duration),
+            duration,
             playing,
         },
     );
@@ -467,9 +547,27 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
 pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String> {
     claim(req.seq);
     let seq = req.seq;
+    // 取流要等几百毫秒；先把「要播哪首」广播出去，桌面歌词窗口不用等解码器就位。
+    publish_snapshot(
+        &app,
+        Snapshot {
+            seq,
+            track: Some(req.track.clone()),
+            position: 0.0,
+            duration: req.duration_hint,
+            playing: false,
+            buffering: true,
+        },
+    );
     // 失败统一走 invoke 的 Err，由前端 catch 弹一次提示；不再同时发 player-error，
     // 否则同一次失败会弹两次。player-error 只留给音频线程内部的失败（如 seek）。
-    let prepared = prepare(&req).await?;
+    let prepared = match prepare(&req).await {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            update_snapshot(|snapshot| snapshot.buffering = false);
+            return Err(error);
+        }
+    };
     if !is_current(seq) {
         return Ok(());
     }
@@ -530,6 +628,17 @@ pub async fn player_set_volume(app: AppHandle, volume: f64) {
 #[tauri::command]
 pub async fn player_idle(app: AppHandle, req: IdleRequest) {
     claim(req.seq);
+    publish_snapshot(
+        &app,
+        Snapshot {
+            seq: req.seq,
+            track: Some(req.track.clone()),
+            position: 0.0,
+            duration: req.track.duration_seconds,
+            playing: false,
+            buffering: false,
+        },
+    );
     let cur = Current {
         duration: req.track.duration_seconds,
         track: req.track,
@@ -537,6 +646,12 @@ pub async fn player_idle(app: AppHandle, req: IdleRequest) {
         queue_count: req.queue_count,
     };
     media::set_track(&app, now_playing(&cur, 0.0, false));
+}
+
+/// 桌面歌词窗口打开 / 重新显示时读取当前正在播什么。
+#[tauri::command]
+pub async fn player_snapshot() -> Snapshot {
+    current_snapshot()
 }
 
 /// 队列增删后更新系统里的「第 N / M 首」。低频，只在队列结构变化时调用。

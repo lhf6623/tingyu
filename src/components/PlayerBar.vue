@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
 import { api, errorText, maskDuration, type Artist } from "../api";
+import { useDesktopLyrics } from "../stores/useDesktopLyrics";
 import { useLibrary } from "../stores/useLibrary";
 import { useMini } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
@@ -13,6 +14,7 @@ const { state, current, progress } = player;
 const library = useLibrary();
 const toast = useToast();
 const mini = useMini();
+const { open: desktopLyricsOpen, toggle: toggleDesktopLyrics } = useDesktopLyrics();
 const router = useRouter();
 
 /** 播放栏里的歌手名就是歌手页入口；没有 id 的旧数据只显示不跳转。 */
@@ -272,6 +274,15 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
         @click="player.setQuality(state.quality === 'lossless' ? 'standard' : 'lossless')"
       >
         {{ state.quality === "lossless" ? "无损" : "标准" }}
+      </button>
+      <button
+        class="player-icon-btn"
+        :class="desktopLyricsOpen ? 'text-accent' : 'text-muted'"
+        :disabled="!current"
+        :title="desktopLyricsOpen ? '关闭桌面歌词' : '桌面歌词'"
+        @click="toggleDesktopLyrics"
+      >
+        <Icon name="desktop-lyrics" :size="16" />
       </button>
       <button class="player-icon-btn text-muted" title="迷你播放器" @click="openMini">
         <Icon name="pip" :size="16" />

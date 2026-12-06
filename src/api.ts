@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { normalizeLyricsDoc } from "./lyricsDoc";
 
 export type Artist = { id?: string; name: string };
 export type Album = { id: string; title: string };
@@ -71,13 +72,55 @@ export type PlayerErrorEvent = { seq: number; message: string };
 export type PlayerEndedEvent = { seq: number };
 export type MediaCommandEvent = { action: string; position?: number };
 
+/** 换歌 / 停播 / 恢复现场时广播的完整现场，桌面歌词窗口据此追平当前曲。 */
+export type PlayerSnapshot = {
+  seq: number;
+  track: Track | null;
+  position: number;
+  duration: number | null;
+  playing: boolean;
+  buffering: boolean;
+};
+
 export const PLAYER_EVENTS = {
   ready: "player-ready",
   tick: "player-tick",
   ended: "player-ended",
   error: "player-error",
+  track: "player-track",
   mediaCommand: "media-command",
 } as const;
+
+/** 桌面歌词窗口的开关 / 锁定，以及窗口显示 / 隐藏 / 样式事件。 */
+export const DESKTOP_LYRICS_EVENTS = {
+  state: "desktop-lyrics-state",
+  settings: "desktop-lyrics-settings",
+  shown: "desktop-lyrics-shown",
+  hidden: "desktop-lyrics-hidden",
+} as const;
+
+export type DesktopLyricsStatus = { open: boolean; locked: boolean };
+
+export type LyricDisplayMode = "single" | "double";
+export type LyricOrientation = "horizontal" | "vertical";
+export type LyricFontFamily = "system" | "serif" | "kai" | "rounded" | "mono";
+
+/** 桌面歌词外观。字段名与 Rust desktop_lyrics::Settings 一一对应。 */
+export type DesktopLyricsSettings = {
+  /** 横向：宽条；竖向：窄高条，文字竖排。 */
+  orientation: LyricOrientation;
+  mode: LyricDisplayMode;
+  fontFamily: LyricFontFamily;
+  /** 当前句字号，px；Rust 侧收敛到 14–40。 */
+  fontSize: number;
+  /** #rrggbb */
+  textColor: string;
+  /** #rrggbb */
+  backgroundColor: string;
+  /** 0–1；0 表示背景完全透明。 */
+  backgroundOpacity: number;
+  showTranslation: boolean;
+};
 
 export type Playlist = {
   id: string;
@@ -229,8 +272,8 @@ export const api = {
   playerIdle: (req: PlayerIdleRequest) => invoke<void>("player_idle", { req }),
   playerQueueMeta: (seq: number, queueIndex: number, queueCount: number) =>
     invoke<void>("player_queue_meta", { seq, queueIndex, queueCount }),
-  lyrics: (trackId: string, title: string, artist: string) =>
-    invoke<LyricsDoc>("lyrics", { trackId, title, artist }),
+  lyrics: async (trackId: string, title: string, artist: string) =>
+    normalizeLyricsDoc(await invoke<LyricsDoc>("lyrics", { trackId, title, artist })),
   /** 封面主色调；拿不到返回 null（不抛错，纯装饰用途）。 */
   coverColor: (url: string) => invoke<CoverColor | null>("cover_color", { url }),
 
@@ -240,6 +283,20 @@ export const api = {
 
   setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),
   openDevtools: () => invoke<void>("open_devtools"),
+
+  /** 桌面歌词窗口：按需创建、隐藏而不是销毁，状态由 Rust 持有。 */
+  desktopLyricsOpen: () => invoke<DesktopLyricsStatus>("desktop_lyrics_open"),
+  desktopLyricsClose: () => invoke<DesktopLyricsStatus>("desktop_lyrics_close"),
+  desktopLyricsSetLocked: (locked: boolean) =>
+    invoke<DesktopLyricsStatus>("desktop_lyrics_set_locked", { locked }),
+  desktopLyricsStatus: () => invoke<DesktopLyricsStatus>("desktop_lyrics_status"),
+  desktopLyricsSettings: () => invoke<DesktopLyricsSettings>("desktop_lyrics_settings"),
+  desktopLyricsSaveSettings: (settings: DesktopLyricsSettings) =>
+    invoke<DesktopLyricsSettings>("desktop_lyrics_save_settings", { settings }),
+  /** 歌词窗里的设置按钮：唤回主窗口并让主窗口切到设置页。 */
+  desktopLyricsOpenSettings: () => invoke<void>("desktop_lyrics_open_settings"),
+  /** 打开 / 重新显示歌词窗时追平当前曲与时钟。 */
+  playerSnapshot: () => invoke<PlayerSnapshot>("player_snapshot"),
 
   loadState: () => invoke<PersistedState>("load_state"),
   saveState: (snapshot: PersistedState) => invoke<void>("save_state", { snapshot }),

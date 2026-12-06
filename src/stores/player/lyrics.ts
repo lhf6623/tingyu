@@ -1,5 +1,6 @@
 import { watch } from "vue";
 import { api, artistText, type LyricsDoc, type Track } from "../../api";
+import { normalizeLyricsDoc } from "../../lyricsDoc";
 import { current, state } from "./state";
 
 const lyricCache = new Map<string, LyricsDoc | null>();
@@ -15,15 +16,18 @@ export async function loadLyrics(track: Track): Promise<void> {
   const seq = ++lyricsSeq;
   const cached = lyricCache.get(track.id);
   if (cached !== undefined) {
+    // 旧缓存可能还带着 "原文^译文"，命中缓存时也统一拆开。
+    const value = cached ? normalizeLyricsDoc(cached) : null;
+    if (value !== cached) lyricCache.set(track.id, value);
     state.lyricsLoading = false;
-    state.lyrics = cached;
+    state.lyrics = value;
     return;
   }
   state.lyricsLoading = true;
   state.lyrics = null;
   try {
     const doc = await api.lyrics(track.id, track.title, artistText(track));
-    const value = doc.lines.length ? doc : null;
+    const value = doc.lines.length ? normalizeLyricsDoc(doc) : null;
     lyricCache.set(track.id, value);
     if (seq === lyricsSeq && current.value?.id === track.id) state.lyrics = value;
   } catch {

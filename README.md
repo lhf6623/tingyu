@@ -24,17 +24,18 @@
 
 ```
 src-tauri/src/
-  main.rs        入口、插件注册、托盘、35 个命令注册
+  main.rs        入口、插件注册、托盘、44 个命令注册
   auth.rs        PKCE、state 校验、Digest 头、回调判定
   api.rs         上游接口（账号 2 个、业务 14 个、资源下载 2 个）
   cover.rs       封面主色提取（Rust 取色 + URL 缓存）
+  desktop_lyrics.rs 独立置顶歌词窗：按需创建、位置持久化、锁定 / 鼠标穿透、外观设置（6 个命令）
   parse.rs       响应归一化（contentExInfo 二次解析规则同参考实现）
   lyrics.rs      LRC 解析 + 歌词资源提取
   login.rs       内置登录窗口 + hms:// 回调拦截
   store.rs       keyring 会话 + 启动静默探测 + 会话提示文件
   state.rs       state.json + 歌词缓存
   commands.rs    IPC 白名单（26 个命令）
-  player.rs      主播放引擎：rodio 出声 + 播放时钟事件（9 个命令）
+  player.rs      主播放引擎：rodio 出声 + 播放时钟事件（10 个命令）
   media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
 src/
   router.ts      路由表：/login + /unlock + MainLayout 下的 9 个页面（详情页参数从 URL 取）
@@ -46,6 +47,7 @@ src/
                  player/ 下再按 state / playback / queue / lyrics / listening 分开
   composables/   纯逻辑与接线：快捷键与托盘、窗口控制、封面取色、历史导航、滚动与首屏去重
   api.ts         invoke 封装与类型
+  lyricsStyle.ts 桌面歌词字体 / 颜色 / 透明度换算（设置页预览与歌词窗共用）
   styles.css     设计变量（明暗两套）+ 全局基础样式与行为动画
   uno.config.ts  样式入口：设计 token 映射、公共 shortcuts
 ```
@@ -137,7 +139,7 @@ pnpm test                 # Rust 单测
 | 自绘标题栏（最小化/最大化/关闭 + 顶部全局搜索） | **真机验证通过**（搜索候选分层；窗口按钮在） |
 | 媒体键：macOS 控制中心（标题 / 歌手 / 专辑 / 封面 / 进度 / 播放暂停 / 上下一首） | **已实现**（Rust 全量接管 Now Playing + 6 个命令，封面后台预取）；Windows SMTC / Linux MPRIS 未实现 |
 | 迷你播放器 | **真机验证通过**（300×64 胶囊：封面主色 + 模糊封面底；循环模式、收藏、退出、关闭常驻，鼠标移入时歌名 / 艺人原地换成播放 / 上一首 / 下一首；进度贴底可点可拖；Esc 或按钮退出并还原窗口；播放栏与托盘都能进入） |
-| 桌面歌词（独立置顶歌词窗，可锁定 / 鼠标穿透） | 未开始 |
+| 桌面歌词（独立置顶歌词窗，可锁定 / 鼠标穿透） | **已实现并真机走查**（透明无边框置顶窗，当前句 / 下一句 / 翻译跟随播放；横向（单行 / 双行）/ 竖向（一竖 / 两竖）、字体、字号、字色、背景色 / 透明度可设；锁定后鼠标穿透；关闭后位置与尺寸恢复；播放栏、设置页入口实测，歌词页与托盘入口同链路） |
 
 ## 持久化
 
@@ -148,6 +150,8 @@ pnpm test                 # Rust 单测
 | 队列 + 播放来源 + 音量 + 播放模式 + 音质 + 队列面板开合 + 关闭到托盘开关 | `%APPDATA%\com.hf.music.desktop\state.json` | 400ms 防抖写入，先写临时文件再改名；恢复后**不自动播放** |
 | 歌词文本 | `%LOCALAPPDATA%\com.hf.music.desktop\lyrics\*.json` | 90 天过期，按曲目哈希命名；设置页可查看占用并清除 |
 | 窗口尺寸 / 位置 | 插件 `tauri-plugin-window-state` | 退出时落盘，启动时恢复 |
+| 桌面歌词窗位置 / 尺寸 | `%APPDATA%\com.hf.music.desktop\desktop-lyrics.json` | 逻辑坐标；关闭或退出时写入。启动不自动弹出，首次打开横向在底部居中、竖向在右侧居中 |
+| 桌面歌词外观 | `%APPDATA%\com.hf.music.desktop\desktop-lyrics-settings.json` | 展示方向 / 展示模式 / 字体族 / 字号 / 字体色 / 背景色 / 背景不透明度 / 翻译；设置页改动 160ms 防抖写入并广播给歌词窗 |
 
 读取时统一做边界收敛：音量夹到 0–1、未知播放模式退回列表循环、越界 cursor 拉回、缺 id 或标题的曲目丢弃、队列截断到 500 首。这些行为由 `state.rs` 的 6 个单元测试覆盖（`pnpm test`）。
 
@@ -162,10 +166,11 @@ src/
                  启动：BootScreen
   views/         Login / Unlock 与 9 个业务页：Discover Daily Favorites History Search
                  Settings Playlist Album Artist
+                 DesktopLyricsWindow（独立歌词窗根组件，不走路由 / 登录外壳）
   stores/        模块级单例：usePlayer（对外门面，player/ 下拆 state / playback / queue /
                  lyrics / listening）useAuth（会话）useCache（页面失效）usePlaylists useDiscover
                  useSearch useLibrary useTheme useToast useShortcuts（键位表）
-                 useMini（迷你窗口进出与启动还原）
+                 useMini（迷你窗口进出与启动还原）useDesktopLyrics（桌面歌词开关 / 锁定 / 样式）
   composables/   纯逻辑与接线：usePlaybackShortcuts（快捷键与托盘）useWindowControls（窗口控制 +
                  macOS 拖拽守卫）useCoverTint（封面主色）useHistoryNav（返回/前进）
                  useInfiniteScroll（哨兵续页）useFirstPage / usePlaylistFirstPage（首屏请求去重）
@@ -179,6 +184,17 @@ src/
 2. 地址下载 → LRC 解析
 3. 响应内嵌歌词（`contentExInfo.lyrics` / `songInfo.lyrics`，允许套一层 JSON）
 4. 搜索兜底：用「歌名 + 艺人」搜一次，**只接受 contentID 完全一致**的那条，再从列表项里取歌词。不按歌名模糊匹配，避免贴错歌词。
+
+双语歌词兼容两种写法：同一时间戳连续两行（第二行并成 `translation`），或同一行用 `^` 分隔原文与译文（进入前端时拆成 `text` + `translation`，已缓存的歌词同样生效）。桌面歌词的「显示翻译」只控制译文显示，关闭时保留原文。
+
+## 桌面歌词
+
+- 独立 `desktop-lyrics` 窗口：透明无边框、始终置顶、跨所有桌面空间可见；默认在主窗口所在屏幕底部居中（用 `work_area` 避开 Dock），之后记住拖动过的位置和尺寸。
+- 窗口由 Rust 按需创建，关闭只是隐藏，不是销毁；当前曲目 / 播放状态来自 `player-track` / `player-tick`，重新显示时用 `player_snapshot` 追平，隐藏期间不请求歌词。
+- 锁定后窗口忽略鼠标（点击穿透到下层应用）；关闭窗口时自动解除锁定，避免下次打开点不到。解锁入口在设置页、托盘菜单，或锁定前的歌词窗悬浮控制条。
+- 设置页可改：展示方向（横向 / 竖向）、展示模式（横向下为单行 / 双行，竖向下为一竖 / 两竖）、字体（系统 / 宋体 / 楷体 / 圆体 / 等宽）、字号、字体颜色、背景颜色、背景透明度（100% = 全透明，0% = 实色）、显示翻译。宽卡片左侧是实时预览，改动自动保存。默认是横向双行、系统字体 22px、浅蓝字、深蓝背景、背景全透明、不显示翻译。
+- 歌词只在窗口显示时按需加载，与整页歌词共用同一份 LRC 解析 / 磁盘缓存。双行模式有两个固定位置，两句同字号、同字重，文字只换字不挪位：当前句按奇偶落在左上 / 右下，当前句唱完后它所在的位置换成下下句，另一个位置保持不动（下一句本来就已经显示在那里）。切换不做动画。竖向模式会把窗口切成窄高条（默认 176×560，切换方向时用该方向的默认尺寸，可再手动拉伸）。一竖只留当前句一列、居中显示；两竖和横向双行共用同一套固定位置逻辑：左上角 / 右下角各放一句，当前句唱完后它所在角落直接换成下下句，另一个角落保持不动（下一句本来就已经显示在那里），文字不会从一个角挪到另一个角。超长句在竖排里自然折到左侧下一列。单行只留当前句。
+- 入口：播放栏右侧按钮、整页歌词右上角、设置页「桌面歌词」、托盘菜单「桌面歌词」。
 
 ## 已知约束
 

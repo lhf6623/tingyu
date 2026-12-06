@@ -6,6 +6,7 @@ import WindowControls from "./WindowControls.vue";
 import { artistText } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
 import { usePointerInside } from "../composables/usePointerInside";
+import { useDesktopLyrics } from "../stores/useDesktopLyrics";
 import { usePlayer } from "../stores/usePlayer";
 
 /**
@@ -21,6 +22,7 @@ import { usePlayer } from "../stores/usePlayer";
  */
 const player = usePlayer();
 const { state, current } = player;
+const { toggle: toggleDesktopLyrics } = useDesktopLyrics();
 
 /**
  * 失焦后延迟收起上下控制带，把整页让给封面和歌词。
@@ -267,6 +269,14 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
           <Icon name="down" :size="16" />
           收起
         </button>
+        <button
+          class="ml-1 flex h-[26px] w-[26px] items-center justify-center rounded-sm text-ink transition-colors hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[rgba(255,255,255,.7)]"
+          title="桌面歌词"
+          aria-label="打开桌面歌词"
+          @click="toggleDesktopLyrics"
+        >
+          <Icon name="desktop-lyrics" :size="15" />
+        </button>
         <div class="flex-1 self-stretch" data-tauri-drag-region />
         <WindowControls />
       </header>
@@ -324,7 +334,7 @@ const roomStyle = computed(() => (stage.value ? { "--stage": stage.value } : {})
               v-else-if="!state.lyrics"
               class="flex flex-1 items-center justify-center text-center text-base text-faint"
             >
-              这首歌没有可用歌词
+              暂无歌词
             </div>
             <div
               v-else

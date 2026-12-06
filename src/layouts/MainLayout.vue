@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { listen } from "@tauri-apps/api/event";
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import LyricsOverlay from "../components/LyricsOverlay.vue";
 import MiniPlayer from "../components/MiniPlayer.vue";
 import PlayerBar from "../components/PlayerBar.vue";
@@ -22,6 +22,7 @@ import { usePlaybackShortcuts } from "../composables/usePlaybackShortcuts";
  * 未登录时整个外壳不存在（守卫拦去 /login），所以这里默认会话是有效的。
  */
 const route = useRoute();
+const router = useRouter();
 const { isAuthenticated, accountLabel, expireTime, logout, relogin } = useAuth();
 const { version } = useCache();
 const player = usePlayer();
@@ -39,6 +40,7 @@ watch(isMini, (on) => {
  * 在等尺寸切完之后执行，避免先闪一下旧尺寸。
  */
 let unlistenTrayWindow: (() => void) | undefined;
+let unlistenOpenSettings: (() => void) | undefined;
 
 onMounted(async () => {
   try {
@@ -49,11 +51,22 @@ onMounted(async () => {
   } catch {
     // 浏览器预览没有事件总线：托盘菜单本来也用不了。
   }
+  try {
+    unlistenOpenSettings = await listen("open-settings", () => {
+      // 从桌面歌词窗点设置：先收起整页歌词，再切设置页，避免设置页被歌词层盖住。
+      player.closeLyrics();
+      if (route.name !== "settings") void router.push({ name: "settings" });
+    });
+  } catch {
+    // 同上：纯浏览器预览没有 Tauri 事件。
+  }
 });
 
 onBeforeUnmount(() => {
   unlistenTrayWindow?.();
   unlistenTrayWindow = undefined;
+  unlistenOpenSettings?.();
+  unlistenOpenSettings = undefined;
 });
 
 // 快捷键与托盘事件的接线跟着主界面走：登录页上没有它，看不见的播放器不会被驱动。

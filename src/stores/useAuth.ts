@@ -2,6 +2,7 @@ import { computed, shallowRef } from "vue";
 import type { Router } from "vue-router";
 import { api, errorText, type AuthStatus } from "../api";
 import { useCache } from "./useCache";
+import { closeDesktopLyrics } from "./useDesktopLyrics";
 import { useDiscover } from "./useDiscover";
 import { resetHistoryFloor } from "../composables/useHistoryNav";
 import { usePlayer } from "./usePlayer";
@@ -151,6 +152,7 @@ function clearSession(): void {
   phase.value = "anonymous";
   restoreError.value = "";
   player.closeLyrics();
+  void closeDesktopLyrics();
   player.stopPlayback();
   discover.setAuthed(false);
   // 侧栏歌单也先清掉；cache 失效触发的重拉会因会话已空而失败，store 侧已忽略这类错误。
