@@ -189,12 +189,6 @@ onBeforeUnmount(() => {
             <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
               <Icon name="next" :size="12" />
             </button>
-            <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-              <Icon name="win-restore" :size="11" />
-            </button>
-            <button class="icon-btn narrow" title="关闭到托盘" @click="close">
-              <Icon name="close" :size="11" />
-            </button>
           </div>
 
           <div class="state">
@@ -209,6 +203,12 @@ onBeforeUnmount(() => {
               @click="toggleFavorite"
             >
               <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="12" />
+            </button>
+            <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
+              <Icon name="win-restore" :size="11" />
+            </button>
+            <button class="icon-btn narrow" title="关闭到托盘" @click="close">
+              <Icon name="close" :size="11" />
             </button>
           </div>
         </div>
@@ -337,8 +337,8 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
-/* 右侧固定两个状态图标（循环模式、收藏）；播放控制是悬停才滑进来的 .actions。
- * 用 max-width 参与 grid 布局，文字会跟着收窄，而不是被控制条盖住。 */
+/* 右侧固定四个常驻按钮（循环、收藏、退出迷你、关闭）；只有播放 / 上一首 / 下一首
+ * 收在悬停滑出的 .actions 里。用 max-width 参与 grid 布局，文字会跟着收窄，而不是被盖住。 */
 .controls {
   display: flex;
   align-items: center;
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
 }
 
 .mini:hover .actions {
-  max-width: 112px;
+  max-width: 76px;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -382,6 +382,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0;
   flex: none;
+  margin-left: 2px;
+}
+
+/* 退出 / 关闭是窗口级操作，和收藏之间留一点呼吸，避免四个图标挤成一条。 */
+.state .narrow {
   margin-left: 2px;
 }
 
