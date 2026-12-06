@@ -458,9 +458,10 @@ onBeforeUnmount(() => {
   transform: none;
 }
 
-/* 进度回到最底部，但不再是一刀切的全宽白线：
- * 用 mask 在左右各 22px 内渐隐，避开 18px 圆角，看起来像胶囊底边漏出的一条光。
- * 命中区覆盖整条底边（16px 高），点击 / 拖动都按滑轨实际宽度算比例。 */
+/* 进度贴着底边，但左右各缩进一个圆角半径（18px）：上一版用 mask 渐隐，
+ * 0% 和 100% 附近会整段看不见。缩进之后首尾都完整落在直线段上，
+ * 圆头轨道 + 圆头填充，两端都看得见。
+ * 命中区仍是整条底边（16px 高），点击 / 拖动按轨道实际宽度算比例。 */
 .progress {
   position: absolute;
   left: 0;
@@ -473,25 +474,12 @@ onBeforeUnmount(() => {
 
 .rail {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 18px;
+  right: 18px;
   bottom: 0;
   height: 3px;
-  background: rgba(255, 255, 255, 0.14);
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 22px,
-    #000 calc(100% - 22px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0,
-    #000 22px,
-    #000 calc(100% - 22px),
-    transparent 100%
-  );
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.18);
   transition: height 0.14s ease;
 }
 
@@ -500,22 +488,8 @@ onBeforeUnmount(() => {
   left: 0;
   top: 0;
   bottom: 0;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.92));
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
-}
-
-/* 播放头是一小团柔光，不是硬点：贴着底边时最不容易显脏。 */
-.fill::after {
-  content: "";
-  position: absolute;
-  right: -2px;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  transform: translateY(-50%);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
-  filter: blur(3px);
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.95));
 }
 
 .progress:hover .rail {
