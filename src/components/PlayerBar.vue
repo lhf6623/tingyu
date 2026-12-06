@@ -173,7 +173,6 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
             </button>
             <Range
               width="84px"
-              size="sm"
               :model-value="volumePercent"
               aria-label="音量"
               @update:model-value="onVolumeValue"

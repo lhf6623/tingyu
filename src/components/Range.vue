@@ -9,7 +9,7 @@ import { computed } from "vue";
  * 拖动、点轨道定位、键盘、无障碍全是浏览器自带的——轨道、已填充段和 thumb
  * 都是自己的 div，跨浏览器一致。
  *
- * 两档尺寸：sm 用于播放栏 / 歌词页的音量，md 用于设置页。
+ * 视觉只有一档：3px 细轨道 + 9px 圆点，填充走强调色。
  */
 const props = withDefaults(
   defineProps<{
@@ -19,11 +19,10 @@ const props = withDefaults(
     step?: number;
     disabled?: boolean;
     ariaLabel?: string;
-    size?: "sm" | "md";
     /** 宽度；默认撑满父级，窄槽（音量）直接给像素值 */
     width?: string;
   }>(),
-  { min: 0, max: 100, step: 1, disabled: false, size: "md", width: "100%" },
+  { min: 0, max: 100, step: 1, disabled: false, width: "100%" },
 );
 
 const emit = defineEmits<{ "update:modelValue": [value: number] }>();
@@ -44,7 +43,7 @@ function onInput(event: Event) {
 <template>
   <span
     class="range"
-    :class="[`range-${size}`, { 'is-disabled': disabled }]"
+    :class="{ 'is-disabled': disabled }"
     :style="{ width, '--range-ratio': String(ratio) }"
   >
     <input
@@ -70,18 +69,9 @@ function onInput(event: Event) {
   position: relative;
   display: block;
   flex: none;
-}
-
-.range-sm {
   height: 16px;
   --range-thumb: 9px;
   --range-track: 3px;
-}
-
-.range-md {
-  height: 20px;
-  --range-thumb: 11px;
-  --range-track: 11px;
 }
 
 /* 原生 input 只负责交互：透明、铺满、盖在最上面。 */

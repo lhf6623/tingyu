@@ -98,7 +98,6 @@ function onVolumeValue(value: number) {
         <Icon name="volume" :size="16" />
         <Range
           width="76px"
-          size="sm"
           :model-value="Math.round(state.volume * 100)"
           aria-label="音量"
           @update:model-value="onVolumeValue"
