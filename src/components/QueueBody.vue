@@ -34,11 +34,23 @@ function onPlayClick(index: number) {
           :class="{
             current: index === state.cursor,
             playing: index === state.cursor && state.playing,
+            loading: index === state.cursor && state.buffering,
           }"
-          :title="index === state.cursor ? (state.playing ? '暂停' : '继续播放') : '播放'"
+          :title="
+            index === state.cursor
+              ? state.buffering
+                ? '正在加载…'
+                : state.playing
+                  ? '暂停'
+                  : '继续播放'
+              : '播放'
+          "
           @click.stop="onPlayClick(index)"
         >
-          <span v-if="index === state.cursor && state.playing" class="eq"><i /><i /><i /></span>
+          <span v-if="index === state.cursor && state.buffering" class="play-loading">
+            <i /><i /><i />
+          </span>
+          <span v-else-if="index === state.cursor && state.playing" class="eq"><i /><i /><i /></span>
           <span class="play"><Icon name="play" :size="12" /></span>
           <span class="pause"><Icon name="pause" :size="12" /></span>
         </button>
@@ -178,6 +190,17 @@ function onPlayClick(index: number) {
 .row:hover .ctrl.playing .eq,
 .ctrl.playing:hover .play {
   opacity: 0;
+}
+
+/* 取流中：音条顶上，播放/暂停/均衡器让位 */
+.ctrl.loading .eq,
+.ctrl.loading .play,
+.ctrl.loading .pause {
+  display: none;
+}
+
+.ctrl .play-loading {
+  height: 11px;
 }
 
 .meta {

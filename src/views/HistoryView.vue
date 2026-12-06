@@ -61,9 +61,16 @@ function playAll() {
         <button class="btn-ghost" :disabled="loading" @click="loadRecent">
           {{ loading ? "加载中…" : "刷新" }}
         </button>
-        <button class="btn-primary" :disabled="!recent.length" @click="playAll">
-          <Icon name="play" :size="14" />
-          播放全部
+        <button
+          class="btn-primary"
+          :disabled="!recent.length || player.isLoadingSource(source)"
+          @click="playAll"
+        >
+          <span v-if="player.isLoadingSource(source)" class="play-loading">
+            <i /><i /><i />
+          </span>
+          <Icon v-else name="play" :size="14" />
+          {{ player.isLoadingSource(source) ? "正在加载…" : "播放全部" }}
         </button>
       </header>
 

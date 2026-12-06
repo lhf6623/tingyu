@@ -80,7 +80,7 @@
 | P3 | `player.rs` | `claim` 改 `CURRENT_SEQ.fetch_max`，晚到的 `stop / idle` 不再把序号退回旧值 |
 | 新增 | `player.rs` + `api.ts` | `player_interrupt`：点歌瞬间让旧曲暂停并锚住 Now Playing 进度，解码器就绪前的几百毫秒不再「界面已换歌、耳朵还是上一首」；不 drop Sink，`Load` 到达时再整体替换 |
 | P2 | `usePlayer.ts` | 取流串行化：在途时新的点击只更新 `pendingIndex`，只加载最终那一首；点击时立刻推进 `cursor`，连点 5 次仍然前进 5 首；`buffering` 期间 `toggle()` 直接返回，不再退化成又一次 load；进度条 seek 限流到 100ms 一次、尾部补发 |
-| UI | `PlayerBar.vue` / `LyricsControls.vue` | 取流期间播放键显示三根跳动的音条（`.play-loading`，样式在 `styles.css` 共用），title 改为「正在加载…」；这一态既不是播放也不是暂停，点击不会触发新的加载 |
+| UI | `styles.css` + 所有播放入口 | 取流期间播放键显示三根跳动的音条（`.play-loading`）：播放栏、歌词页、列表行、队列行、歌单 / 歌手卡片、侧栏歌单封面、「播放全部」按钮全部接入。它们**共用同一份状态**：`state.buffering`（全局是否在取流）+ `isLoadingTrack(id)` / `isLoadingSource(source)` 判断「是不是我」。title 统一改为「正在加载…」，这一态既不是播放也不是暂停，点击不会触发新的加载 |
 
 ### 实测数据（macOS，debug 构建，真机）
 
@@ -92,6 +92,12 @@
 - **连点**：`cursor 17 → 22`（5 次点击前进 5 首），最终稳定在最后一首并在 3 秒内出声；
   中间那些歌没有被逐个「补播」。
 - **起播**：暂停 → 播放，260ms 时截图能看到播放键转圈，约 0.9s 后 `player-ready`，进度从 0:00 开始走。
+- **加载态**：播放栏、歌词页、今日推荐 hero、列表行、「播放全部」、侧栏歌单封面在取流时都显示音条；
+  同一时刻只有命中「当前曲目 / 当前来源」的那个按钮亮，其余保持原样。
+- **序号起点改用时间戳**：Rust 的 `CURRENT_SEQ` 用 `fetch_max` 只增不减，而前端可能被
+  「重新加载界面」或 HMR 整页重启。若新实例的 `loadSeq` 从 0 开始，前几次 load 的序号会小于
+  Rust 记住的值、被 `is_current` 全部丢掉，界面永远停在「正在加载」。现在 `loadSeq = Date.now()`，
+  保证新实例一定大于旧实例（已在一次 HMR 卡死后验证并修复）。
 - 静态检查：`cargo test` 29 项、`vue-tsc --noEmit`、`pnpm build`、`cargo check` 全绿。
 
 ### 仍需人工看一眼

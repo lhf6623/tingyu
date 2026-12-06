@@ -56,6 +56,7 @@ function play(_track: Track, index: number) {
         :subtitle="subtitle"
         :meta="meta"
         :playable="!!tracks.length"
+        :loading="player.isLoadingSource({ type: 'discover', id: feedId })"
         @play-all="playAll"
       />
 

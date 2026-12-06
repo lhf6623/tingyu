@@ -100,9 +100,16 @@ function playAll() {
         <h2>我的收藏</h2>
         <span v-if="tracks.length" class="count">已加载 {{ tracks.length }} 首</span>
         <div class="spacer" />
-        <button class="btn-primary" :disabled="!tracks.length" @click="playAll">
-          <Icon name="play" :size="14" />
-          播放全部
+        <button
+          class="btn-primary"
+          :disabled="!tracks.length || player.isLoadingSource(source)"
+          @click="playAll"
+        >
+          <span v-if="player.isLoadingSource(source)" class="play-loading">
+            <i /><i /><i />
+          </span>
+          <Icon v-else name="play" :size="14" />
+          {{ player.isLoadingSource(source) ? "正在加载…" : "播放全部" }}
         </button>
       </header>
 

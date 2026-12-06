@@ -79,7 +79,15 @@ const REPORT_MIN_SECONDS = 30;
  * 用来丢弃在途的旧请求与旧事件（快速连点切歌时 prepare 完成顺序不保证）。
  * `hasSource` 表示 Rust 侧已有解码器：为 false 时 toggle() 要先 load，而不是 pause/resume。
  */
-let loadSeq = 0;
+/**
+ * 序号从当前时间起步，而不是 0。
+ *
+ * Rust 的 CURRENT_SEQ 只增不减（fetch_max），而前端可能被「重新加载界面」
+ * 或 HMR 整页重启。若新实例从 0 重新计数，前几次 load 的 seq 会小于 Rust
+ * 记住的值，被 is_current 全部丢掉——界面就永远停在「正在加载」。
+ * 用时间戳做起点，保证新实例的序号一定大于上一个实例。
+ */
+let loadSeq = Date.now();
 let hasSource = false;
 /**
  * 连点切歌只保留最后一次意图：请求在途时新的点击只更新 `pendingIndex`，
@@ -226,6 +234,23 @@ const current = computed<Track | null>(() =>
 );
 
 const progress = computed(() => (state.duration > 0 ? state.position / state.duration : 0));
+
+/**
+ * 取流态全局只有一份：`state.buffering` 表示「现在有一首在取流」，
+ * 再配合 current / source 才知道是不是「这一个」在取流。
+ *
+ * 所有播放按钮（播放栏、歌词页、列表行、队列行、卡片、播放全部）都读这两个函数，
+ * 不再各自维护 loading 标志——否则同一时刻会出现好几个按钮同时转圈 / 都不转。
+ */
+function isLoadingTrack(trackId?: string | null): boolean {
+  return state.buffering && !!trackId && current.value?.id === trackId;
+}
+
+function isLoadingSource(source: PlaySource | null | undefined): boolean {
+  if (!state.buffering || !source) return false;
+  const now = state.source;
+  return !!now && now.type === source.type && now.id === source.id;
+}
 
 function rebuildShuffle(keep?: number) {
   const order = state.queue.map((_, index) => index);
@@ -670,6 +695,8 @@ export function usePlayer() {
     state,
     current,
     progress,
+    isLoadingTrack,
+    isLoadingSource,
     hydrate,
     playList,
     playAt,

@@ -164,15 +164,27 @@ onBeforeUnmount(() => {
         :class="{
           current: currentId === track.id,
           playing: currentId === track.id && state.playing,
+          loading: player.isLoadingTrack(track.id),
         }"
-        :title="currentId === track.id ? (state.playing ? '暂停' : '继续播放') : '播放'"
+        :title="
+          currentId === track.id
+            ? player.isLoadingTrack(track.id)
+              ? '正在加载…'
+              : state.playing
+                ? '暂停'
+                : '继续播放'
+            : '播放'
+        "
         @click.stop="onCoverClick(track, index)"
         @dblclick.stop
       >
         <img v-if="track.coverUrl" class="cover" :src="track.coverUrl" alt="" loading="lazy" />
         <span v-else class="cover placeholder"><Icon name="note" :size="15" /></span>
         <span class="veil" />
-        <span v-if="currentId === track.id && state.playing" class="eq"><i /><i /><i /></span>
+        <span v-if="player.isLoadingTrack(track.id)" class="row-loading">
+          <span class="play-loading"><i /><i /><i /></span>
+        </span>
+        <span v-else-if="currentId === track.id && state.playing" class="eq"><i /><i /><i /></span>
         <span class="play"><Icon name="play" :size="16" /></span>
         <span class="pause"><Icon name="pause" :size="16" /></span>
       </button>
@@ -375,6 +387,31 @@ onBeforeUnmount(() => {
 .cover-btn.playing:hover .eq,
 .cover-btn.playing:hover .play {
   opacity: 0;
+}
+
+/* 取流中：压一层暗底显示音条，播放/暂停/均衡器全部让位 */
+.cover-btn.loading .play,
+.cover-btn.loading .pause,
+.cover-btn.loading .eq {
+  display: none;
+}
+
+.cover-btn.loading .veil {
+  opacity: 1;
+}
+
+.row-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  pointer-events: none;
+}
+
+.row-loading .play-loading {
+  height: 12px;
 }
 
 .meta {

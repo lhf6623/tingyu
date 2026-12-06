@@ -80,6 +80,7 @@ function play(track: Track, index: number) {
         :subtitle="playlist?.description"
         :meta="playlist?.count ? `${playlist.count} 首` : tracks.length ? `${tracks.length} 首已加载` : ''"
         :playable="tracks.length > 0"
+        :loading="player.isLoadingSource(source)"
         @play-all="playAll"
       />
 

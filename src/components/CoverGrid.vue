@@ -14,8 +14,10 @@ withDefaults(
     playing?: boolean;
     /** 正在拉详情的卡片 id，按钮显示为不可点。 */
     loadingId?: string;
+    /** 播放器是否正在取流；配合 activeId 决定哪张卡显示加载态。 */
+    buffering?: boolean;
   }>(),
-  { playable: false, activeId: "", playing: false, loadingId: "" },
+  { playable: false, activeId: "", playing: false, loadingId: "", buffering: false },
 );
 
 const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playlist] }>();
@@ -32,15 +34,30 @@ const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playli
         <span
           v-if="playable"
           class="play"
-          :class="{ on: activeId === item.id, busy: loadingId === item.id }"
+          :class="{
+            on: activeId === item.id,
+            busy: loadingId === item.id,
+            loading: activeId === item.id && buffering,
+          }"
           role="button"
           tabindex="0"
-          :title="activeId === item.id ? (playing ? '暂停' : '继续播放') : '直接播放'"
+          :title="
+            activeId === item.id
+              ? buffering
+                ? '正在加载…'
+                : playing
+                  ? '暂停'
+                  : '继续播放'
+              : '直接播放'
+          "
           @click.stop="emit('play', item)"
           @keydown.enter.stop.prevent="emit('play', item)"
           @keydown.space.stop.prevent="emit('play', item)"
         >
-          <Icon :name="activeId === item.id && playing ? 'pause' : 'play'" :size="14" />
+          <span v-if="activeId === item.id && buffering" class="play-loading">
+            <i /><i /><i />
+          </span>
+          <Icon v-else :name="activeId === item.id && playing ? 'pause' : 'play'" :size="14" />
         </span>
       </span>
       <span class="title ellipsis">{{ item.title }}</span>
@@ -118,6 +135,17 @@ const emit = defineEmits<{ select: [playlist: Playlist]; play: [playlist: Playli
 .play.busy {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* 取流中：和「正在播放」一样常驻，显示音条 */
+.play.loading {
+  opacity: 1;
+  transform: none;
+  pointer-events: none;
+}
+
+.play .play-loading {
+  height: 12px;
 }
 
 .title {

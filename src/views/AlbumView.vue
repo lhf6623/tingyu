@@ -63,6 +63,7 @@ function artistLine(meta: AlbumMeta | null): string {
         :subtitle="artistLine(album)"
         :meta="album?.count ? `${album.count} 首` : tracks.length ? `${tracks.length} 首` : ''"
         :playable="tracks.length > 0"
+        :loading="player.isLoadingSource(source)"
         @play-all="playAll"
       />
 

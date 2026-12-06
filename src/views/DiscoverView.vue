@@ -41,10 +41,17 @@ const playingDaily = computed(
 const currentIndex = computed(() =>
   playingDaily.value ? player.state.cursor : -1,
 );
+/** 今日推荐这批队列正在取流。主按钮和歌单/歌手卡片都读同一个全局状态。 */
+const dailyLoading = computed(() =>
+  player.isLoadingSource({ type: "discover", id: feedId.value }),
+);
 
 const subText = computed(() => {
   // 收藏为空时连兜底素材都没有，别显示一句「先用你自己的歌顶上」自相矛盾。
   if (!daily.value.length) return "收藏里还没有歌。去搜索几首加进收藏，明天这里就有推荐了。";
+  if (dailyLoading.value && current.value) {
+    return `正在加载 · ${current.value.title} — ${artistText(current.value)}`;
+  }
   if (playingDaily.value && current.value) {
     const label = player.state.playing ? "正在播放" : "已暂停";
     return `${label} · ${current.value.title} — ${artistText(current.value)}`;
@@ -250,9 +257,15 @@ function openArtist(artist: DiscoverArtist) {
           </div>
           <div class="actions">
             <!-- 队列就是这份列表时，主按钮换成暂停/继续：再点一次「播放全部」会把进度清回第一首。 -->
-            <button v-if="currentIndex >= 0" class="btn-primary" @click="player.toggle()">
-              <Icon :name="player.state.playing ? 'pause' : 'play'" :size="14" />
-              {{ player.state.playing ? "暂停" : "继续播放" }}
+            <button
+              v-if="currentIndex >= 0"
+              class="btn-primary"
+              :disabled="dailyLoading"
+              @click="player.toggle()"
+            >
+              <span v-if="dailyLoading" class="play-loading"><i /><i /><i /></span>
+              <Icon v-else :name="player.state.playing ? 'pause' : 'play'" :size="14" />
+              {{ dailyLoading ? "正在加载…" : player.state.playing ? "暂停" : "继续播放" }}
             </button>
             <button v-else class="btn-primary" :disabled="!daily.length" @click="playAll">
               <Icon name="play" :size="14" />
@@ -275,6 +288,7 @@ function openArtist(artist: DiscoverArtist) {
             :active-id="playlistSourceId"
             :playing="player.state.playing"
             :loading-id="busyPlaylist"
+            :buffering="player.state.buffering"
             @select="openPlaylist"
             @play="togglePlaylist"
           />
@@ -302,21 +316,34 @@ function openArtist(artist: DiscoverArtist) {
                 </span>
                 <span
                   class="play"
-                  :class="{ on: artistSourceId === artist.id, busy: busyArtist === artist.id }"
+                  :class="{
+                    on: artistSourceId === artist.id,
+                    busy: busyArtist === artist.id,
+                    loading: artistSourceId === artist.id && player.state.buffering,
+                  }"
                   role="button"
                   tabindex="0"
                   :title="
                     artistSourceId === artist.id
-                      ? player.state.playing
-                        ? '暂停'
-                        : '继续播放'
+                      ? player.state.buffering
+                        ? '正在加载…'
+                        : player.state.playing
+                          ? '暂停'
+                          : '继续播放'
                       : '直接播放这位歌手'
                   "
                   @click.stop="toggleArtist(artist)"
                   @keydown.enter.stop.prevent="toggleArtist(artist)"
                   @keydown.space.stop.prevent="toggleArtist(artist)"
                 >
+                  <span
+                    v-if="artistSourceId === artist.id && player.state.buffering"
+                    class="play-loading"
+                  >
+                    <i /><i /><i />
+                  </span>
                   <Icon
+                    v-else
                     :name="artistSourceId === artist.id && player.state.playing ? 'pause' : 'play'"
                     :size="13"
                   />
@@ -765,6 +792,16 @@ function openArtist(artist: DiscoverArtist) {
 .play.busy {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* 取流中：和「正在播」一样常驻，显示音条 */
+.play.loading {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.play .play-loading {
+  height: 11px;
 }
 
 small.live {

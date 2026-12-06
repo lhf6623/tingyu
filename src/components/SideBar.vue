@@ -81,6 +81,11 @@ function playbackOf(playlist: Playlist): "" | "playing" | "paused" {
   return player.state.playing ? "playing" : "paused";
 }
 
+/** 这张歌单的队列正在取流：封面换成音条，不显示播放/暂停。 */
+function loadingOf(playlist: Playlist): boolean {
+  return player.isLoadingSource({ type: "playlist", id: playlistKey(playlist) });
+}
+
 /** 封面点击：正在播的那张切暂停/继续，其余点封面等同点整行进歌单。 */
 function onCoverClick(playlist: Playlist) {
   if (playbackOf(playlist)) player.toggle();
@@ -175,10 +180,13 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
             </span>
             <template v-if="playbackOf(playlist)">
               <span class="veil" />
-              <span v-if="playbackOf(playlist) === 'playing'" class="eq"><i /><i /><i /></span>
-              <span v-if="playbackOf(playlist) === 'playing'" class="cover-pause">
-                <Icon name="pause" :size="9" />
+              <span v-if="loadingOf(playlist)" class="cover-loading">
+                <span class="play-loading"><i /><i /><i /></span>
               </span>
+              <template v-else-if="playbackOf(playlist) === 'playing'">
+                <span class="eq"><i /><i /><i /></span>
+                <span class="cover-pause"><Icon name="pause" :size="9" /></span>
+              </template>
               <span v-else class="cover-play"><Icon name="play" :size="9" /></span>
             </template>
           </span>
@@ -371,7 +379,8 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
 .pitem .veil,
 .pitem .eq,
 .pitem .cover-pause,
-.pitem .cover-play {
+.pitem .cover-play,
+.pitem .cover-loading {
   position: absolute;
   inset: 0;
   display: flex;
@@ -389,6 +398,14 @@ onBeforeUnmount(() => window.removeEventListener("click", onDocumentClick));
   align-items: flex-end;
   gap: 2px;
   padding-bottom: 2px;
+}
+
+.pitem .cover-loading {
+  color: #fff;
+}
+
+.pitem .cover-loading .play-loading {
+  height: 8px;
 }
 
 .pitem .eq i {

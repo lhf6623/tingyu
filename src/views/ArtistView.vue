@@ -174,6 +174,7 @@ onBeforeUnmount(() => seen.clear());
         :title="artist?.name ?? ''"
         :meta="meta"
         :playable="tab !== 'albums' && tracks.length > 0"
+        :loading="player.isLoadingSource(source)"
         @play-all="playAll"
       />
 

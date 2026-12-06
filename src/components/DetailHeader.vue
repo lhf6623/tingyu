@@ -10,6 +10,8 @@ const props = defineProps<{
   subtitle?: string;
   meta?: string;
   playable?: boolean;
+  /** 「播放全部」对应的队列正在取流：按钮显示音条并暂时不可再点。 */
+  loading?: boolean;
 }>();
 
 const emit = defineEmits<{ playAll: [] }>();
@@ -37,9 +39,10 @@ const cells = computed(() =>
       <p v-if="subtitle" class="sub">{{ subtitle }}</p>
       <p v-if="meta" class="count">{{ meta }}</p>
     </div>
-    <button v-if="playable" class="btn-primary" @click="emit('playAll')">
-      <Icon name="play" :size="14" />
-      播放全部
+    <button v-if="playable" class="btn-primary" :disabled="loading" @click="emit('playAll')">
+      <span v-if="loading" class="play-loading"><i /><i /><i /></span>
+      <Icon v-else name="play" :size="14" />
+      {{ loading ? "正在加载…" : "播放全部" }}
     </button>
   </header>
 </template>
