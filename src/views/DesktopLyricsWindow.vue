@@ -363,13 +363,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="deck"
+    class="deck relative h-full w-full select-none overflow-hidden"
     :class="{
       'is-hover': hovered,
-      'is-locked': locked,
       'is-ready': ready,
       'is-clear': isClear,
-      'is-vertical': settings.orientation === 'vertical',
     }"
     :style="deckStyle"
     data-tauri-drag-region
@@ -377,82 +375,160 @@ onBeforeUnmount(() => {
     @pointerdown="onPointerDown"
     @pointerleave="onPointerLeave"
   >
-    <div class="sheen" aria-hidden="true" />
+    <div
+      v-if="!isClear"
+      class="pointer-events-none absolute inset-x-[10%] top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.26),transparent)]"
+      aria-hidden="true"
+    />
 
-    <div class="stage" data-tauri-drag-region>
+    <div
+      class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.6),0_0_12px_rgba(0,0,0,0.32)]"
+      :class="settings.orientation === 'vertical' ? 'p-[24px_18px]' : 'px-11 pt-5 pb-[22px]'"
+      data-tauri-drag-region
+    >
       <template v-if="currentText">
         <div
           v-if="settings.orientation === 'vertical' && settings.mode === 'double'"
-          class="vslots"
+          class="pointer-events-none absolute inset-0"
         >
           <div
             v-for="entry in lineSlots"
             :key="entry.key"
-            class="vslot"
-            :class="entry.slot === 'top' ? 'is-top' : 'is-bottom'"
+            class="pointer-events-none absolute max-w-full"
+            :class="entry.slot === 'top' ? 'left-4 top-6' : 'bottom-6 right-4'"
           >
-            <div class="vslot-group">
+            <div
+              class="flex gap-1.5"
+              :class="entry.slot === 'top' ? 'flex-row items-start' : 'flex-row-reverse items-end'"
+            >
               <div
-                class="vslot-text"
-                :class="entry.role === 'current' ? 'is-current' : 'is-next'"
+                class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-[calc(100vh_-_48px)] text-[length:var(--lyrics-font-size)] leading-[1.3] tracking-[0.08em]"
+                :class="
+                  entry.role === 'current'
+                    ? 'text-[rgb(var(--lyrics-text-rgb))]'
+                    : 'text-[rgba(var(--lyrics-text-rgb),0.4)]'
+                "
               >{{ entry.text }}</div>
-              <div v-if="entry.translation" class="vslot-translation">{{ entry.translation }}</div>
+              <div
+                v-if="entry.translation"
+                class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-[calc(100vh_-_48px)] text-[length:var(--lyrics-translation-size)] leading-[1.3] tracking-[0.04em] text-[rgb(var(--lyrics-text-rgb))]"
+              >{{ entry.translation }}</div>
             </div>
           </div>
         </div>
-        <div v-else-if="settings.orientation === 'vertical'" class="vertical-vtext">
-          <div class="vcol is-current">{{ currentText }}</div>
+        <div
+          v-else-if="settings.orientation === 'vertical'"
+          class="pointer-events-none absolute inset-0 flex flex-row-reverse items-center justify-center gap-1.5 p-[24px_16px]"
+        >
+          <div
+            class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-full text-[length:var(--lyrics-font-size)] leading-[1.3] tracking-[0.08em] text-[rgb(var(--lyrics-text-rgb))]"
+          >{{ currentText }}</div>
           <div
             v-if="settings.showTranslation && currentTranslation"
-            class="vcol is-translation"
+            class="[writing-mode:vertical-rl] [text-orientation:mixed] max-h-full text-[length:var(--lyrics-translation-size)] leading-[1.3] tracking-[0.04em] text-[rgb(var(--lyrics-text-rgb))]"
           >{{ currentTranslation }}</div>
         </div>
-        <div v-else-if="settings.mode === 'double'" class="rolling-lines">
+        <div
+          v-else-if="settings.mode === 'double'"
+          class="pointer-events-none absolute inset-x-11 top-5 bottom-[22px]"
+        >
           <div
             v-for="entry in lineSlots"
             :key="entry.key"
-            class="lyric-line"
-            :class="entry.slot === 'top' ? 'is-top' : 'is-bottom'"
+            class="absolute inset-x-0 flex h-[var(--lyrics-line-area)] flex-col"
+            :class="
+              entry.slot === 'top'
+                ? 'top-0 justify-start text-left'
+                : 'top-[calc(100%_-_var(--lyrics-line-area))] justify-end text-right'
+            "
           >
-            <div :class="entry.role === 'current' ? 'current' : 'next'">{{ entry.text }}</div>
-            <div v-if="entry.translation" class="translation">{{ entry.translation }}</div>
+            <div
+              :class="
+                entry.role === 'current'
+                  ? 'line-clamp-2 max-w-full text-[length:var(--lyrics-font-size)] leading-[1.3] tracking-[0.01em]'
+                  : 'overflow-hidden whitespace-nowrap text-ellipsis text-[length:var(--lyrics-font-size)] leading-[1.3] text-[rgba(var(--lyrics-text-rgb),0.55)]'
+              "
+            >{{ entry.text }}</div>
+            <div
+              v-if="entry.translation"
+              class="mt-[3px] max-w-full overflow-hidden whitespace-nowrap text-ellipsis text-[length:var(--lyrics-translation-size)] leading-[1.4] text-[rgba(var(--lyrics-text-rgb),0.62)]"
+            >{{ entry.translation }}</div>
           </div>
         </div>
-        <div v-else class="current-block">
-          <div class="current">{{ currentText }}</div>
+        <div
+          v-else
+          class="flex min-h-[var(--lyrics-line-height)] max-w-full flex-col items-center justify-center"
+        >
+          <div
+            class="line-clamp-2 max-w-full text-[length:var(--lyrics-font-size)] leading-[1.3] tracking-[0.01em]"
+          >{{ currentText }}</div>
           <div
             v-if="settings.showTranslation && currentTranslation"
-            class="translation"
+            class="mt-[3px] max-w-full overflow-hidden whitespace-nowrap text-ellipsis text-[length:var(--lyrics-translation-size)] leading-[1.4] text-[rgba(var(--lyrics-text-rgb),0.62)]"
           >{{ currentTranslation }}</div>
         </div>
       </template>
 
-      <div v-else class="idle">
-        <div class="idle-title">
+      <div v-else class="flex flex-col items-center gap-1.5">
+        <div
+          class="max-w-[88%] overflow-hidden text-ellipsis whitespace-nowrap font-semibold tracking-[0.01em] text-[rgb(var(--lyrics-text-rgb))]"
+          :class="
+            settings.orientation === 'vertical'
+              ? 'text-lg'
+              : 'text-[length:min(22px,var(--lyrics-font-size))]'
+          "
+        >
           <template v-if="!track">桌面歌词</template>
           <template v-else-if="lyricsLoading">正在获取歌词…</template>
           <template v-else-if="buffering">正在准备播放…</template>
           <template v-else>暂无歌词</template>
         </div>
-        <div v-if="!track" class="idle-note">在播放器中开始播放后，歌词会出现在这里</div>
-        <div v-if="track" class="idle-artist">{{ artistText(track) || "未知艺人" }}</div>
+        <div
+          v-if="!track"
+          class="text-sm leading-[1.5] text-[rgba(var(--lyrics-text-rgb),0.62)]"
+        >在播放器中开始播放后，歌词会出现在这里</div>
+        <div
+          v-if="track"
+          class="max-w-[80%] overflow-hidden text-ellipsis whitespace-nowrap text-xs text-[rgba(var(--lyrics-text-rgb),0.26)]"
+        >{{ artistText(track) || "未知艺人" }}</div>
       </div>
     </div>
 
-    <div class="chrome" :class="{ visible: hovered && !locked }">
-      <button class="chrome-btn" title="打开设置" aria-label="打开设置" @click="openSettings">
+    <div
+      class="chrome absolute right-2 top-2 flex items-center gap-0.5 rounded-full bg-[rgba(10,10,14,0.54)] p-[3px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] backdrop-blur-[12px] [-webkit-backdrop-filter:blur(12px)]"
+      :class="{ visible: hovered && !locked }"
+    >
+      <button
+        class="flex h-[25px] w-[25px] flex-none items-center justify-center rounded-full text-[rgba(255,255,255,0.72)] transition-colors duration-[140ms] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
+        title="打开设置"
+        aria-label="打开设置"
+        @click="openSettings"
+      >
         <Icon name="gear" :size="14" />
       </button>
-      <button class="chrome-btn" title="锁定（鼠标穿透）" aria-label="锁定桌面歌词" @click="lockWindow">
+      <button
+        class="flex h-[25px] w-[25px] flex-none items-center justify-center rounded-full text-[rgba(255,255,255,0.72)] transition-colors duration-[140ms] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
+        title="锁定（鼠标穿透）"
+        aria-label="锁定桌面歌词"
+        @click="lockWindow"
+      >
         <Icon name="lock" :size="14" />
       </button>
-      <button class="chrome-btn" title="关闭桌面歌词" aria-label="关闭桌面歌词" @click="closeWindow">
+      <button
+        class="flex h-[25px] w-[25px] flex-none items-center justify-center rounded-full text-[rgba(255,255,255,0.72)] transition-colors duration-[140ms] hover:bg-[rgba(255,255,255,0.12)] hover:text-white"
+        title="关闭桌面歌词"
+        aria-label="关闭桌面歌词"
+        @click="closeWindow"
+      >
         <Icon name="close" :size="15" />
       </button>
     </div>
 
     <Transition name="fade">
-      <div v-if="locked && lockedBadge" class="lock-badge">
+      <div
+        v-if="locked && lockedBadge"
+        class="pointer-events-none absolute right-3 top-2.5 flex items-center gap-1 rounded-full bg-[rgba(10,10,14,0.5)] px-2 py-[3px] text-2xs text-[rgba(255,255,255,0.56)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+      >
         <Icon name="lock" :size="12" />
         <span>已锁定</span>
       </div>
@@ -475,14 +551,25 @@ html.desktop-lyrics-window #app {
 </style>
 
 <style scoped>
+/* scoped 里只留三类：设置项驱动的「皮肤」与过渡、控制条的显隐时序、
+ * Vue <Transition> 类与 reduced-motion 兜底。布局 / 字号 / 文字层级都在模板的工具类里。
+ *
+ * 背景、光晕、阴影都吃 deckStyle 写进根节点的 CSS 变量，改设置时靠 transition
+ * 平滑过渡；这类变量驱动的过渡工具类表达不了，留在 CSS。 */
 .deck {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 0;
+  /* 由字号派生的行高 / 译文尺寸：工具类里用 var() 取，免得把 calc 写进 class。 */
+  --lyrics-line-height: calc(var(--lyrics-font-size, 22px) * 2.2);
+  --lyrics-line-area: calc(var(--lyrics-line-height) + 16px);
+  --lyrics-translation-size: max(11px, calc(var(--lyrics-font-size, 22px) * 0.56));
   opacity: 0;
-  font-family: var(--lyrics-font-family, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif);
+  font-family: var(
+    --lyrics-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif
+  );
   color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
   background-color: var(--lyrics-surface, rgba(18, 18, 23, 0.58));
   background-image:
@@ -496,7 +583,6 @@ html.desktop-lyrics-window #app {
     background-color 0.2s ease,
     box-shadow 0.2s ease,
     color 0.2s ease;
-  user-select: none;
 }
 
 .deck.is-ready {
@@ -510,15 +596,6 @@ html.desktop-lyrics-window #app {
 }
 
 /* 背景透明度拉到 0：只留字和文字阴影，不画底色、边框、进度条。 */
-.deck.is-vertical .stage {
-  /* 竖条只有 176 宽，收窄左右内边距，给竖排文字留空间。 */
-  padding: 24px 18px;
-}
-
-.deck.is-vertical .idle-title {
-  font-size: 18px;
-}
-
 .deck.is-clear,
 .deck.is-clear.is-hover {
   background-color: transparent;
@@ -526,260 +603,8 @@ html.desktop-lyrics-window #app {
   box-shadow: none;
 }
 
-.deck.is-clear .sheen {
-  display: none;
-}
-
-.sheen {
-  position: absolute;
-  inset-inline: 10%;
-  top: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
-  pointer-events: none;
-}
-
-/* 文字层不接收指针：点击落在根节点上，整块歌词窗都能拖动。 */
-.stage {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 20px 44px 22px;
-  text-align: center;
-  pointer-events: none;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    0 0 12px rgba(0, 0, 0, 0.32);
-}
-
-/* 双行切换区：
- * 左上、右下是两个固定位置，只换字不挪字。当前句按奇偶落在其中一个位置，
- * 唱完后它所在的位置换成下下句，另一个位置保持不动。不做任何切换动画。 */
-.rolling-lines {
-  --line-area-h: calc(var(--lyrics-font-size, 22px) * 2.2 + 16px);
-  position: absolute;
-  inset: 20px 44px 22px;
-  pointer-events: none;
-}
-
-/* 竖向一竖：当前句居中，翻译在它旁边。 */
-.vertical-vtext {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 24px 16px;
-  pointer-events: none;
-}
-
-.vcol {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  /* 超长句在竖排里自然折到左边下一列，不截断文字；窗口太窄时由外层裁掉。 */
-  max-height: 100%;
-  font-size: var(--lyrics-font-size, 22px);
-  line-height: 1.3;
-  letter-spacing: 0.08em;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.32);
-}
-
-.vcol.is-current {
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-}
-
-.vcol.is-translation {
-  font-size: max(11px, calc(var(--lyrics-font-size, 22px) * 0.56));
-  letter-spacing: 0.04em;
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-}
-
-.vcol.is-next {
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.4);
-}
-
-/* 竖向两竖：左上 / 右下两个固定位置，复用横向双行的 slot 逻辑。
- * 当前句唱完后只替换它所在角落的文字，另一个角不挪动。 */
-.vslots {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.vslot {
-  position: absolute;
-  max-width: 100%;
-  pointer-events: none;
-}
-
-.vslot.is-top {
-  top: 24px;
-  left: 16px;
-}
-
-.vslot.is-bottom {
-  right: 16px;
-  bottom: 24px;
-}
-
-.vslot-group {
-  display: flex;
-  gap: 6px;
-}
-
-.vslot.is-top .vslot-group {
-  flex-direction: row;
-  align-items: flex-start;
-}
-
-.vslot.is-bottom .vslot-group {
-  flex-direction: row-reverse;
-  align-items: flex-end;
-}
-
-.vslot-text,
-.vslot-translation {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  /* 超长句在竖排里自然折到左侧下一列。 */
-  max-height: calc(100vh - 48px);
-  line-height: 1.3;
-}
-
-.vslot-text {
-  font-size: var(--lyrics-font-size, 22px);
-  letter-spacing: 0.08em;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.4);
-}
-
-.vslot-text.is-current {
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-}
-
-.vslot-translation {
-  font-size: max(11px, calc(var(--lyrics-font-size, 22px) * 0.56));
-  letter-spacing: 0.04em;
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-}
-
-.lyric-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  display: flex;
-  height: var(--line-area-h);
-  flex-direction: column;
-}
-
-/* 下一句贴顶、当前句贴底：单行歌词不会在行框里留下半截空白。 */
-.lyric-line.is-top {
-  top: 0;
-  justify-content: flex-start;
-  text-align: left;
-}
-
-.lyric-line.is-bottom {
-  top: calc(100% - var(--line-area-h));
-  justify-content: flex-end;
-  text-align: right;
-}
-
-.current-block {
-  display: flex;
-  min-height: calc(var(--lyrics-font-size, 22px) * 2.2);
-  max-width: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-
-.current {
-  display: -webkit-box;
-  overflow: hidden;
-  max-width: 100%;
-  font-size: var(--lyrics-font-size, 22px);
-  font-weight: 400;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.translation {
-  max-width: 100%;
-  margin-top: 3px;
-  overflow: hidden;
-  font-size: max(11px, calc(var(--lyrics-font-size, 22px) * 0.56));
-  font-weight: 400;
-  line-height: 1.4;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.62);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.next {
-  overflow: hidden;
-  font-size: var(--lyrics-font-size, 22px);
-  font-weight: 400;
-  line-height: 1.3;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.55);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.idle {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.idle-title {
-  max-width: 88%;
-  overflow: hidden;
-  font-size: min(22px, var(--lyrics-font-size, 22px));
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-}
-
-.idle-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.62);
-}
-
-.idle-artist {
-  max-width: 80%;
-  overflow: hidden;
-  font-size: 11px;
-  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.26);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
+/* 控制条显隐：出现时立刻可见，消失时等淡出（0.18s）走完再切 visibility。 */
 .chrome {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(10, 10, 14, 0.54);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-4px);
@@ -799,41 +624,6 @@ html.desktop-lyrics-window #app {
     opacity 0.16s ease,
     transform 0.18s cubic-bezier(0.32, 0.72, 0, 1),
     visibility 0s;
-}
-
-.chrome-btn {
-  display: flex;
-  width: 25px;
-  height: 25px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: rgba(255, 255, 255, 0.72);
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
-}
-
-.chrome-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-
-.lock-badge {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(10, 10, 14, 0.5);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.56);
-  font-size: 10px;
-  pointer-events: none;
 }
 
 .fade-enter-active,
