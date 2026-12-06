@@ -53,11 +53,11 @@ function playAll() {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
-      <header class="head">
-        <h2>播放记录</h2>
-        <span v-if="recent.length" class="count">{{ recent.length }} 首</span>
-        <div class="spacer" />
+    <section class="page pb-6">
+      <header class="mb-2 flex items-baseline gap-2.5">
+        <h2 class="text-lg font-medium">播放记录</h2>
+        <span v-if="recent.length" class="text-sm text-faint">{{ recent.length }} 首</span>
+        <div class="flex-1" />
         <button class="btn-ghost" :disabled="loading" @click="loadRecent">
           {{ loading ? "加载中…" : "刷新" }}
         </button>
@@ -74,7 +74,7 @@ function playAll() {
         </button>
       </header>
 
-      <p class="source">来自账号的最近播放，只读展示。</p>
+      <p class="mb-3 text-xs text-faint">来自账号的最近播放，只读展示。</p>
 
       <TrackList
         :tracks="recent"
@@ -86,52 +86,9 @@ function playAll() {
         @play="play"
       />
 
-      <div v-if="loadError && loaded" class="sentinel">
+      <div v-if="loadError && loaded" class="flex min-h-[44px] items-center justify-center text-sm text-faint">
         <button class="btn-ghost" @click="loadRecent">加载失败，点击重试</button>
       </div>
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-.head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.head h2 {
-  font-size: var(--fs-lg);
-  font-weight: 500;
-}
-
-.count {
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.source {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-  margin-bottom: 12px;
-}
-
-.sentinel {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 44px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-</style>

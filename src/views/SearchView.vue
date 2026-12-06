@@ -49,10 +49,10 @@ function play(track: Track, index: number) {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
-      <header class="result-head">
-        <h2 class="ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
-        <span v-if="results.length" class="count">已加载 {{ results.length }} 首</span>
+    <section class="page flex h-full min-h-0 flex-col pb-6">
+      <header class="mb-2 flex min-w-0 items-baseline gap-2.5">
+        <h2 class="min-w-0 text-lg font-medium ellipsis">{{ heading ? `“${heading}”` : "搜索" }}</h2>
+        <span v-if="results.length" class="flex-none text-xs text-faint">已加载 {{ results.length }} 首</span>
       </header>
 
       <TrackList
@@ -64,48 +64,13 @@ function play(track: Track, index: number) {
       />
 
       <!-- 首屏由 TrackList 显示加载中，这里只管翻页，避免两处同时出现 -->
-      <div v-if="loading ? results.length > 0 : hasMore" ref="sentinel" class="sentinel">
+      <div
+        v-if="loading ? results.length > 0 : hasMore"
+        ref="sentinel"
+        class="flex min-h-[48px] items-center justify-center text-sm text-faint"
+      >
         <span v-if="loading">加载中…</span>
       </div>
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding-bottom: 24px;
-  min-height: 0;
-}
-
-.result-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
-  min-width: 0;
-}
-
-.result-head h2 {
-  font-size: var(--fs-lg);
-  font-weight: 500;
-  min-width: 0;
-}
-
-.count {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.sentinel {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 48px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-</style>

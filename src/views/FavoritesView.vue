@@ -95,11 +95,11 @@ function playAll() {
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
-      <header class="head">
-        <h2>我的收藏</h2>
-        <span v-if="tracks.length" class="count">已加载 {{ tracks.length }} 首</span>
-        <div class="spacer" />
+    <section class="page pb-6">
+      <header class="mb-4 flex items-baseline gap-2.5">
+        <h2 class="text-lg font-medium">我的收藏</h2>
+        <span v-if="tracks.length" class="text-sm text-faint">已加载 {{ tracks.length }} 首</span>
+        <div class="flex-1" />
         <button
           class="btn-primary"
           :disabled="!tracks.length || player.isLoadingSource(source)"
@@ -125,7 +125,7 @@ function playAll() {
       <div
         v-if="loadError || hasMore || (loading && tracks.length)"
         ref="sentinel"
-        class="sentinel"
+        class="flex min-h-[44px] items-center justify-center text-sm text-faint"
       >
         <span v-if="loading">加载中…</span>
         <button v-else-if="loadError" class="btn-ghost" @click="load(false)">加载失败，点击重试</button>
@@ -133,57 +133,3 @@ function playAll() {
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-.head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.head h2 {
-  font-size: var(--fs-lg);
-  font-weight: 500;
-}
-
-.count {
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.spacer {
-  flex: 1;
-}
-
-.more {
-  display: block;
-  margin: 18px auto 0;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.more:hover {
-  color: var(--text);
-}
-
-.sentinel {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 44px;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.hint {
-  margin-top: 14px;
-  text-align: center;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-</style>
