@@ -247,6 +247,38 @@ input {
   background: var(--text);
 }
 
+/* ---- 桌面歌词面板 ----
+ * 歌词窗和设置页预览共用的底纹：颜色 / 字体 / 字号由 lyricsSurfaceVars() 写成变量
+ * 挂在根节点上，这里只把变量变成背景、描边和文字阴影。布局仍归各自的组件。 */
+.lyrics-surface {
+  font-family: var(
+    --lyrics-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif
+  );
+  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
+  background-color: var(--lyrics-surface, rgba(18, 18, 23, 0.58));
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 62%),
+    radial-gradient(120% 180% at 16% 0%, rgba(255, 255, 255, 0.09), transparent 56%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 18px 50px rgba(0, 0, 0, 0.34);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.6),
+    0 0 12px rgba(0, 0, 0, 0.32);
+}
+
+/* 背景透明度拉到 0：只留字，不画底色、描边和阴影。 */
+.lyrics-surface.is-clear {
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
 /* ---- 滚动条 ----
  * 系统默认是 17px 宽、带上下箭头的灰色轨道，和这套界面完全不搭。
  * 统一成 10px 槽位 + 4px 圆角滑块（border 透明内缩出来的），没有轨道没有按钮，

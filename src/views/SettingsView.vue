@@ -2,12 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { api, errorText, type LyricDisplayMode, type LyricFontFamily, type LyricOrientation } from "../api";
 import Icon from "../components/Icon.vue";
-import {
-  LYRIC_FONT_OPTIONS,
-  hexToRgb,
-  lyricFontStack,
-  rgbaFromHex,
-} from "../lyricsStyle";
+import { LYRIC_FONT_OPTIONS, lyricsSurfaceVars } from "../lyricsStyle";
 import { useAuth } from "../stores/useAuth";
 import { useCache } from "../stores/useCache";
 import { useDesktopLyrics } from "../stores/useDesktopLyrics";
@@ -69,24 +64,12 @@ const backgroundTransparencyPercent = computed(() =>
 );
 
 /**
- * 设置页里的迷你预览：和歌词窗共用同一套字体栈、颜色换算和阴影规则，
- * 改完立刻能看到效果，不用先打开歌词窗。
+ * 设置页里的迷你预览：皮肤变量和歌词窗共用 lyricsSurfaceVars，
+ * 底纹 / 描边 / 文字阴影由 styles.css 的 .lyrics-surface 消费，改一处两边一致。
  */
-const lyricsPreviewStyle = computed<Record<string, string>>(() => {
-  const textRgb = hexToRgb(lyricsSettings.textColor);
-  const transparent = lyricsSettings.backgroundOpacity <= 0.001;
-  return {
-    fontFamily: lyricFontStack(lyricsSettings.fontFamily),
-    color: "rgb(" + textRgb + ")",
-    backgroundColor: rgbaFromHex(lyricsSettings.backgroundColor, lyricsSettings.backgroundOpacity, [18, 18, 23]),
-    backgroundImage: transparent
-      ? "none"
-      : "linear-gradient(180deg, rgba(255,255,255,.045), transparent 62%), radial-gradient(120% 180% at 16% 0%, rgba(255,255,255,.10), transparent 56%)",
-    boxShadow: transparent ? "none" : "inset 0 0 0 1px rgba(255,255,255,.12)",
-    "--preview-font-size": String(lyricsSettings.fontSize) + "px",
-    "--preview-text-rgb": textRgb,
-  };
-});
+const lyricsPreviewStyle = computed<Record<string, string>>(() =>
+  lyricsSurfaceVars(lyricsSettings),
+);
 
 function setLyricsOrientation(orientation: LyricOrientation): void {
   updateLyricsSettings({ orientation });
@@ -200,7 +183,7 @@ onMounted(() => void refreshCache());
           <div class="min-w-0">
             <div class="lyrics-preview-stage">
               <div
-                class="lyrics-preview"
+                class="lyrics-preview lyrics-surface"
                 :style="lyricsPreviewStyle"
                 :class="{
                   'is-clear': lyricsSettings.backgroundOpacity <= 0.001,
@@ -704,9 +687,6 @@ onMounted(() => void refreshCache());
   border-radius: 0;
   padding: 16px 18px;
   text-align: center;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.6),
-    0 0 12px rgba(0, 0, 0, 0.32);
   transition:
     background-color 0.2s ease,
     box-shadow 0.2s ease,
@@ -724,7 +704,7 @@ onMounted(() => void refreshCache());
 .preview-current {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--preview-font-size, 22px);
+  font-size: var(--lyrics-font-size, 22px);
   font-weight: 400;
   line-height: 1.3;
   letter-spacing: 0.01em;
@@ -798,39 +778,39 @@ onMounted(() => void refreshCache());
   writing-mode: vertical-rl;
   max-height: 100%;
   overflow: hidden;
-  font-size: min(var(--preview-font-size, 22px), 18px);
+  font-size: min(var(--lyrics-font-size, 22px), 18px);
   font-weight: 400;
   line-height: 1.3;
   letter-spacing: 0.06em;
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.45);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.45);
   white-space: nowrap;
 }
 
 .preview-vcol.is-current {
-  color: rgb(var(--preview-text-rgb, 255, 255, 255));
+  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
 }
 
 .preview-vcol.is-translation {
-  font-size: min(calc(var(--preview-font-size, 22px) * 0.5), 12px);
-  color: rgb(var(--preview-text-rgb, 255, 255, 255));
+  font-size: min(calc(var(--lyrics-font-size, 22px) * 0.5), 12px);
+  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
 }
 
 /* 两竖模式的下一句译文：跟正文一样压暗。 */
 .preview-vcol.is-translation-next {
-  font-size: min(calc(var(--preview-font-size, 22px) * 0.5), 12px);
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.32);
+  font-size: min(calc(var(--lyrics-font-size, 22px) * 0.5), 12px);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.32);
 }
 
 .preview-vcol.is-next {
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.32);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.32);
 }
 
 .preview-translation {
   max-width: 100%;
   overflow: hidden;
-  font-size: max(10px, calc(var(--preview-font-size, 22px) * 0.56));
+  font-size: max(10px, calc(var(--lyrics-font-size, 22px) * 0.56));
   line-height: 1.4;
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.62);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.62);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -838,10 +818,10 @@ onMounted(() => void refreshCache());
 .preview-next {
   max-width: 100%;
   overflow: hidden;
-  font-size: var(--preview-font-size, 22px);
+  font-size: var(--lyrics-font-size, 22px);
   font-weight: 400;
   line-height: 1.3;
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.55);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.55);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -851,9 +831,9 @@ onMounted(() => void refreshCache());
   margin-top: 2px;
   max-width: 100%;
   overflow: hidden;
-  font-size: max(10px, calc(var(--preview-font-size, 22px) * 0.56));
+  font-size: max(10px, calc(var(--lyrics-font-size, 22px) * 0.56));
   line-height: 1.4;
-  color: rgba(var(--preview-text-rgb, 255, 255, 255), 0.34);
+  color: rgba(var(--lyrics-text-rgb, 255, 255, 255), 0.34);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

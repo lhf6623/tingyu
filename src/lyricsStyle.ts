@@ -92,3 +92,23 @@ export function lyricBackground(
 ): string {
   return rgbaFromHex(settings.backgroundColor, settings.backgroundOpacity, FALLBACK_BACKGROUND);
 }
+
+/**
+ * 歌词面板的「皮肤变量」：字体、字号、文字色、底色。
+ *
+ * 歌词窗和设置页预览共用这一份计算；底纹、描边、文字阴影由 styles.css 的
+ * .lyrics-surface 消费这些变量。改配色规则只需要动这一处。
+ */
+export function lyricsSurfaceVars(
+  settings: Pick<
+    DesktopLyricsSettings,
+    "fontFamily" | "fontSize" | "textColor" | "backgroundColor" | "backgroundOpacity"
+  >,
+): Record<string, string> {
+  return {
+    "--lyrics-font-family": lyricFontStack(settings.fontFamily),
+    "--lyrics-font-size": `${settings.fontSize}px`,
+    "--lyrics-text-rgb": hexToRgb(settings.textColor),
+    "--lyrics-surface": lyricBackground(settings),
+  };
+}

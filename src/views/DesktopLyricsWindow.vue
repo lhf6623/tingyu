@@ -16,12 +16,7 @@ import {
   type Track,
 } from "../api";
 import { normalizeLyricsDoc } from "../lyricsDoc";
-import {
-  DEFAULT_DESKTOP_LYRICS_SETTINGS,
-  hexToRgb,
-  lyricFontStack,
-  rgbaFromHex,
-} from "../lyricsStyle";
+import { DEFAULT_DESKTOP_LYRICS_SETTINGS, lyricsSurfaceVars } from "../lyricsStyle";
 
 /**
  * 桌面歌词窗口的根组件。
@@ -57,19 +52,10 @@ let unlisteners: UnlistenFn[] = [];
 const isClear = computed(() => settings.backgroundOpacity <= 0.001);
 
 /**
- * 颜色/字号/字体全部走 CSS 变量：设置页预览和歌词窗共用同一套计算，
- * 修改后不需要重建 DOM，只改根节点上的变量即可。
+ * 皮肤变量和设置页预览共用 lyricsSurfaceVars；底纹 / 描边 / 文字阴影由
+ * styles.css 的 .lyrics-surface 消费。改设置只改变量，不重建 DOM。
  */
-const deckStyle = computed<Record<string, string>>(() => {
-  const textRgb = hexToRgb(settings.textColor);
-  const background = rgbaFromHex(settings.backgroundColor, settings.backgroundOpacity, [18, 18, 23]);
-  return {
-    "--lyrics-font-family": lyricFontStack(settings.fontFamily),
-    "--lyrics-font-size": String(settings.fontSize) + "px",
-    "--lyrics-text-rgb": textRgb,
-    "--lyrics-surface": background,
-  };
-});
+const deckStyle = computed<Record<string, string>>(() => lyricsSurfaceVars(settings));
 
 function hasText(line: { text: string; translation?: string }): boolean {
   return line.text.trim().length > 0 || (line.translation ?? "").trim().length > 0;
@@ -366,7 +352,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="deck relative h-full w-full select-none overflow-hidden"
+    class="deck lyrics-surface relative h-full w-full select-none overflow-hidden"
     :class="{
       'is-hover': hovered,
       'is-ready': ready,
@@ -385,7 +371,7 @@ onBeforeUnmount(() => {
     />
 
     <div
-      class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.6),0_0_12px_rgba(0,0,0,0.32)]"
+      class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-center"
       :class="settings.orientation === 'vertical' ? 'p-[24px_18px]' : 'px-11 pt-5 pb-[22px]'"
       data-tauri-drag-region
     >
@@ -564,33 +550,18 @@ html.desktop-lyrics-window #app {
 </style>
 
 <style scoped>
-/* scoped 里只留三类：设置项驱动的「皮肤」与过渡、控制条的显隐时序、
- * Vue <Transition> 类与 reduced-motion 兜底。布局 / 字号 / 文字层级都在模板的工具类里。
+/* scoped 里只留三类：歌词窗自己的状态（显隐 / 悬停）与过渡、控制条的显隐时序、
+ * Vue <Transition> 类与 reduced-motion 兜底。底纹 / 描边 / 文字阴影在 styles.css
+ * 的 .lyrics-surface 里，和设置页预览共用；布局 / 字号 / 文字层级在模板的工具类里。
  *
- * 背景、光晕、阴影都吃 deckStyle 写进根节点的 CSS 变量，改设置时靠 transition
- * 平滑过渡；这类变量驱动的过渡工具类表达不了，留在 CSS。 */
+ * 由字号派生的行高 / 译文尺寸写在 .deck 上，模板工具类用 var() 取；
+ * 这类变量驱动的过渡工具类表达不了，所以 transition 留在 CSS。 */
 .deck {
   /* 由字号派生的行高 / 译文尺寸：工具类里用 var() 取，免得把 calc 写进 class。 */
   --lyrics-line-height: calc(var(--lyrics-font-size, 22px) * 2.2);
   --lyrics-line-area: calc(var(--lyrics-line-height) + 16px);
   --lyrics-translation-size: max(11px, calc(var(--lyrics-font-size, 22px) * 0.56));
   opacity: 0;
-  font-family: var(
-    --lyrics-font-family,
-    -apple-system,
-    BlinkMacSystemFont,
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif
-  );
-  color: rgb(var(--lyrics-text-rgb, 255, 255, 255));
-  background-color: var(--lyrics-surface, rgba(18, 18, 23, 0.58));
-  background-image:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 62%),
-    radial-gradient(120% 180% at 16% 0%, rgba(255, 255, 255, 0.09), transparent 56%);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 18px 50px rgba(0, 0, 0, 0.34);
   transition:
     opacity 0.16s ease,
     background-color 0.2s ease,
@@ -602,17 +573,15 @@ html.desktop-lyrics-window #app {
   opacity: 1;
 }
 
+/* 悬停时描边与投影加深；底纹本身来自 .lyrics-surface。 */
 .deck.is-hover {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.16),
     0 18px 54px rgba(0, 0, 0, 0.4);
 }
 
-/* 背景透明度拉到 0：只留字和文字阴影，不画底色、边框、进度条。 */
-.deck.is-clear,
+/* 背景透明时 hover 也不加描边（其余底纹由 .lyrics-surface.is-clear 关掉）。 */
 .deck.is-clear.is-hover {
-  background-color: transparent;
-  background-image: none;
   box-shadow: none;
 }
 
