@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import Icon from "./Icon.vue";
-import { api, artistText, errorText, maskDuration } from "../api";
+import { api, errorText, maskDuration, type Artist } from "../api";
 import { useLibrary } from "../stores/useLibrary";
 import { useMini } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
@@ -12,6 +13,13 @@ const { state, current, progress } = player;
 const library = useLibrary();
 const toast = useToast();
 const mini = useMini();
+const router = useRouter();
+
+/** 播放栏里的歌手名就是歌手页入口；没有 id 的旧数据只显示不跳转。 */
+function openArtist(artist: Artist) {
+  if (!artist.id) return;
+  void router.push({ name: "artist", params: { id: artist.id } });
+}
 
 function openMini() {
   void mini.enter();
@@ -131,7 +139,21 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
       </button>
       <span class="meta">
         <span class="title ellipsis">{{ current?.title ?? "未在播放" }}</span>
-        <span class="sub ellipsis">{{ current ? artistText(current) : "" }}</span>
+        <span class="sub ellipsis">
+          <template v-if="current && current.artists.length">
+            <template v-for="(artist, at) in current.artists" :key="artist.id ?? at">
+              <span v-if="at" class="sep"> / </span>
+              <span
+                v-if="artist.id"
+                class="artist-link"
+                :title="`进入歌手页：${artist.name}`"
+                @click="openArtist(artist)"
+              >{{ artist.name }}</span>
+              <span v-else>{{ artist.name }}</span>
+            </template>
+          </template>
+          <template v-else-if="current">未知艺人</template>
+        </span>
       </span>
     </div>
 
@@ -318,6 +340,21 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
 
 .sub {
   font-size: 11px;
+  color: var(--faint);
+}
+
+/* 歌手名是歌手页入口：hover 抬成正文色，跟列表里的歌手链接保持同一套反馈。 */
+.artist-link {
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.artist-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.sep {
   color: var(--faint);
 }
 
