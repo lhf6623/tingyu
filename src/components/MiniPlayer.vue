@@ -180,33 +180,67 @@ onBeforeUnmount(() => {
   <Transition name="mini-capsule">
     <div
       v-if="isMini"
-      class="mini"
+      class="mini fixed inset-0 z-[60] select-none overflow-hidden rounded-xl bg-[#1a1a1f] text-on-media"
       :class="{ 'pointer-inside': pointerInside, restoring: isRestoring }"
       :style="capsuleStyle"
       @pointerdown="onBarPointerDown"
     >
-      <div class="backdrop" :style="backdropStyle" aria-hidden="true" />
-      <div class="shade" aria-hidden="true" />
+      <div
+        class="pointer-events-none absolute -inset-[40%] scale-[1.15] bg-cover bg-center opacity-55 blur-[30px] brightness-[.85] saturate-[1.15]"
+        :style="backdropStyle"
+        aria-hidden="true"
+      />
+      <div class="shade absolute inset-0" aria-hidden="true" />
 
-      <div class="content">
-        <button class="cover-btn" title="退出迷你播放器" aria-label="退出迷你播放器" @click="exitMini">
-          <img v-if="current?.coverUrl" class="cover" :src="current.coverUrl" alt="" />
-          <span v-else class="cover" />
-          <span class="cover-hint"><Icon name="pip" :size="13" /></span>
+      <div
+        class="content relative z-[1] grid h-full grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 pb-1.5"
+      >
+        <button
+          class="group/cover relative h-11 w-11 flex-none overflow-hidden bg-[rgba(255,255,255,.08)] shadow-[0_6px_18px_rgba(0,0,0,.42)]"
+          title="退出迷你播放器"
+          aria-label="退出迷你播放器"
+          @click="exitMini"
+        >
+          <img
+            v-if="current?.coverUrl"
+            class="block h-full w-full object-cover"
+            :src="current.coverUrl"
+            alt=""
+          />
+          <span v-else class="block h-full w-full" />
+          <span
+            class="pointer-events-none absolute inset-0 flex items-center justify-center bg-veil text-on-media opacity-0 transition-opacity duration-150 group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
+          >
+            <Icon name="pip" :size="13" />
+          </span>
         </button>
 
-        <div class="center">
-          <div class="meta">
-            <div class="title">{{ current?.title ?? "未在播放" }}</div>
-            <div class="sub">{{ subText }}</div>
+        <div class="relative h-full min-w-0">
+          <div class="meta absolute inset-0 flex min-w-0 flex-col justify-center">
+            <div
+              class="truncate text-sm font-semibold leading-[1.3] tracking-[0.01em] [text-shadow:0_1px_10px_rgba(0,0,0,.35)]"
+            >
+              {{ current?.title ?? "未在播放" }}
+            </div>
+            <div
+              class="mt-0.5 truncate text-2xs leading-[1.2] tabular-nums text-[rgba(255,255,255,.56)]"
+            >
+              {{ subText }}
+            </div>
           </div>
 
-          <div class="transport">
-            <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
+          <div class="transport absolute inset-0 flex items-center justify-center gap-0.5">
+            <button
+              class="mini-icon-btn text-[rgba(255,255,255,.74)]"
+              title="上一首"
+              :disabled="!current"
+              @click="player.previous()"
+            >
               <Icon name="prev" :size="16" />
             </button>
             <button
-              class="play"
+              class="mx-px flex h-8 w-8 flex-none items-center justify-center rounded-full bg-on-media text-[#17171a] shadow-[0_2px_10px_rgba(0,0,0,.35)] transition-transform duration-150 disabled:opacity-30"
+              :class="current ? 'hover:scale-[1.06]' : ''"
               :disabled="!current"
               :title="state.buffering ? '正在加载…' : '播放 / 暂停'"
               @click="player.toggle()"
@@ -214,43 +248,54 @@ onBeforeUnmount(() => {
               <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
               <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="18" />
             </button>
-            <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
+            <button
+              class="mini-icon-btn text-[rgba(255,255,255,.74)]"
+              title="下一首"
+              :disabled="!current"
+              @click="player.next()"
+            >
               <Icon name="next" :size="16" />
             </button>
           </div>
         </div>
 
-        <div class="state">
-          <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
+        <div class="ml-0.5 flex flex-none items-center">
+          <button class="mini-icon-btn text-[rgba(255,255,255,.74)]" :title="modeLabel" @click="player.cycleMode()">
             <Icon :name="modeIcon" :size="20" />
           </button>
           <button
-            class="icon-btn fav"
-            :class="{ on: favorite }"
+            class="mini-icon-btn"
+            :class="favorite ? 'text-on-media' : 'text-[rgba(255,255,255,.74)]'"
             :disabled="!current || favoriteBusy"
             :title="favorite ? '取消收藏' : '收藏'"
             @click="toggleFavorite"
           >
             <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="20" />
           </button>
-          <button class="icon-btn narrow" title="回到主窗口" @click="exitMini">
+          <button class="mini-icon-btn-narrow ml-0.5" title="回到主窗口" @click="exitMini">
             <Icon name="pip" :size="19" />
           </button>
-          <button class="icon-btn narrow" title="关闭到托盘" @click="close">
+          <button class="mini-icon-btn-narrow ml-0.5" title="关闭到托盘" @click="close">
             <Icon name="close" :size="19" />
           </button>
         </div>
       </div>
 
       <div
-        class="progress"
+        class="progress group/progress absolute inset-x-0 bottom-0 z-[2] h-4 cursor-pointer"
         @pointerdown.stop="onSeekDown"
         @pointermove="onSeekMove"
         @pointerup="onSeekUp"
         @pointercancel="onSeekUp"
       >
-        <div ref="bar" class="rail">
-          <div class="fill" :style="{ width: progress * 100 + '%' }" />
+        <div
+          ref="bar"
+          class="absolute bottom-0 left-[18px] right-[18px] h-[3px] rounded-pill bg-[rgba(255,255,255,.18)] transition-[height] duration-150 group-hover/progress:h-[5px]"
+        >
+          <div
+            class="absolute inset-y-0 left-0 rounded-pill bg-[linear-gradient(90deg,rgba(255,255,255,.55),rgba(255,255,255,.95))]"
+            :style="{ width: progress * 100 + '%' }"
+          />
         </div>
       </div>
     </div>
@@ -258,114 +303,40 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* 整块胶囊：默认深灰底，封面主色由 --mini-tint 叠上来；不支持 color-mix 时这层仍然能看。 */
+/* 到这里只剩「状态切换 + 过渡 + 氛围」三类必须手写：
+ * 1. --mini-tint 是可过渡的 <color>，工具类表达不了自定义属性过渡；
+ * 2. 遮罩的两层渐变依赖 --mini-tint 的 color-mix；
+ * 3. meta / transport 的 hover 换位、进场/退场和 restoring 都靠 Vue 的
+ *    过渡类名与 pointer-inside 同时命中，属于行为而不是装饰。 */
 .mini {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  border-radius: var(--r-xl);
-  overflow: hidden;
-  background: #1a1a1f;
-  color: var(--on-media);
-  user-select: none;
-  /* --mini-tint 在 styles.css 里用 @property 注册成了 color，这里等封面
-   * 取色回来时缓慢过渡，避免底色从深灰直接跳到封面主色。 */
   transition: --mini-tint 0.35s ease;
 }
 
-/* 模糊封面只是氛围，不参与识别；真正的封面在左边的小方块里。 */
-.backdrop {
-  position: absolute;
-  inset: -40%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(30px) saturate(1.15) brightness(0.85);
-  transform: scale(1.15);
-  opacity: 0.55;
-}
-
 .shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, rgba(10, 10, 12, 0.86), rgba(10, 10, 12, 0.58) 60%, rgba(10, 10, 12, 0.82));
   background:
-    radial-gradient(130% 150% at 0% 0%, color-mix(in srgb, var(--mini-tint, #303038) 70%, transparent), transparent 62%),
-    linear-gradient(105deg, rgba(10, 10, 12, 0.86), rgba(10, 10, 12, 0.58) 60%, rgba(10, 10, 12, 0.82));
+    radial-gradient(
+      130% 150% at 0% 0%,
+      color-mix(in srgb, var(--mini-tint, #303038) 70%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      105deg,
+      rgba(10, 10, 12, 0.86),
+      rgba(10, 10, 12, 0.58) 60%,
+      rgba(10, 10, 12, 0.82)
+    );
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-.content {
-  position: relative;
-  z-index: 1;
-  height: 100%;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 0 10px 6px;
-}
-
-.cover-btn {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-  flex: none;
-}
-
-.cover {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cover-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--on-media);
-  background: var(--veil);
-  opacity: 0;
-  transition: opacity 0.14s ease;
-}
-
-.cover-btn:hover .cover-hint,
-.cover-btn:focus-visible .cover-hint {
-  opacity: 1;
 }
 
 /* 中间这一块空闲时放歌名/艺人，悬停时原地换成播放三键。两者都绝对定位，
  * 宽度不变，所以右侧四个常驻按钮不会被挤动。 */
-.center {
-  position: relative;
-  min-width: 0;
-  height: 100%;
-}
-
 .meta {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
   transition:
     opacity 0.12s ease,
     visibility 0s linear 0.12s;
 }
 
 .transport {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -397,144 +368,6 @@ onBeforeUnmount(() => {
     opacity 0.14s ease,
     transform 0.16s cubic-bezier(0.32, 0.72, 0, 1),
     visibility 0s;
-}
-
-.title {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
-}
-
-.sub {
-  margin-top: 2px;
-  font-size: var(--fs-2xs);
-  line-height: 1.2;
-  color: rgba(255, 255, 255, 0.56);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.state {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  flex: none;
-  margin-left: 2px;
-}
-
-/* 退出 / 关闭是窗口级操作，和收藏之间留一点呼吸，避免四个图标挤成一条。 */
-.state .narrow {
-  margin-left: 2px;
-}
-
-.icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-md);
-  color: rgba(255, 255, 255, 0.74);
-  flex: none;
-  transition:
-    color 0.12s ease,
-    background-color 0.12s ease;
-}
-
-/* 收藏选中：实心白心和其它线性图标拉开，不再额外引入颜色。 */
-.icon-btn.fav.on {
-  color: var(--on-media);
-}
-
-.icon-btn:hover {
-  color: var(--on-media);
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.icon-btn:disabled {
-  opacity: 0.28;
-  background: none;
-}
-
-.icon-btn.narrow {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--r-sm);
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.icon-btn.narrow:hover {
-  color: var(--on-media);
-}
-
-/* 播放键是整条里唯一的实心块：白底深色图标，和歌词页的白色控件保持同一套「反白」逻辑。 */
-.play {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin: 0 1px;
-  border-radius: 50%;
-  background: var(--on-media);
-  color: #17171a;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-  transition: transform 0.14s ease;
-  flex: none;
-}
-
-.play:hover {
-  transform: scale(1.06);
-}
-
-.play:disabled {
-  opacity: 0.3;
-  transform: none;
-}
-
-/* 进度贴着底边，但左右各缩进一个圆角半径（18px）：上一版用 mask 渐隐，
- * 0% 和 100% 附近会整段看不见。缩进之后首尾都完整落在直线段上，
- * 圆头轨道 + 圆头填充，两端都看得见。
- * 命中区仍是整条底边（16px 高），点击 / 拖动按轨道实际宽度算比例。 */
-.progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 16px;
-  cursor: pointer;
-  z-index: 2;
-}
-
-.rail {
-  position: absolute;
-  left: 18px;
-  right: 18px;
-  bottom: 0;
-  height: 3px;
-  border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.18);
-  transition: height 0.14s ease;
-}
-
-.fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: var(--r-pill);
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.95));
-}
-
-.progress:hover .rail {
-  height: 5px;
 }
 
 /* 进场只给内容做淡入，不给整块胶囊做 opacity：整块从 0 开始时，底下主界面的

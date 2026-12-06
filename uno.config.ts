@@ -83,5 +83,13 @@ export default defineConfig({
       "flex h-[18px] w-[18px] flex-none items-center justify-center rounded-sm text-faint opacity-0 group-hover:opacity-100 hover:bg-panel hover:text-danger",
     "eq-bar":
       "block w-0.5 origin-bottom rounded-[1px] animate-[eq-bounce_0.9s_ease-in-out_infinite_alternate]",
+
+    // 播放栏 / 迷你条的控制按钮：亮色和深色两套，只共享尺寸/交互，不共享配色。
+    "player-icon-btn":
+      "flex h-7 w-7 flex-none items-center justify-center rounded-sm enabled:hover:bg-surface enabled:hover:text-ink disabled:opacity-30",
+    "mini-icon-btn":
+      "flex h-7 w-7 flex-none items-center justify-center rounded-md transition-colors enabled:hover:bg-[rgba(255,255,255,.12)] enabled:hover:text-on-media disabled:opacity-30",
+    "mini-icon-btn-narrow":
+      "flex h-6 w-6 flex-none items-center justify-center rounded-sm text-[rgba(255,255,255,.5)] transition-colors hover:bg-[rgba(255,255,255,.12)] hover:text-on-media",
   },
 });
