@@ -10,13 +10,15 @@ const { loggingIn, loginError, login } = useAuth();
 
 <template>
   <ScrollArea class="sa-page">
-    <div class="login" data-tauri-drag-region>
+    <div class="relative flex h-full w-full items-center justify-center overflow-hidden bg-shell" data-tauri-drag-region>
       <!-- 无边框窗口没有原生标题栏：窗口控制得自己带，否则关不掉也拖不动。 -->
       <WindowBar />
 
-      <div class="card">
+      <div
+        class="w-[420px] max-w-[calc(100vw-48px)] rounded-xl bg-panel px-11 pb-[34px] pt-12 text-center shadow-stage"
+      >
         <!-- 唱片 + 海浪：音乐小岛的品牌标记，手写 SVG，不引入素材 -->
-        <div class="logo">
+        <div class="mb-3.5 flex justify-center text-accent">
           <svg width="60" height="60" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <circle cx="32" cy="28" r="17" stroke="currentColor" stroke-width="2.4" />
             <circle cx="32" cy="28" r="5.5" fill="currentColor" />
@@ -29,156 +31,40 @@ const { loggingIn, loginError, login } = useAuth();
           </svg>
         </div>
 
-        <h1 class="brand">听屿</h1>
-        <p class="slogan">一座只放你自己音乐的小岛</p>
+        <h1 class="text-3xl font-semibold tracking-[5px] [text-indent:5px]">听屿</h1>
+        <p class="mt-[7px] text-sm tracking-[1px] text-faint">一座只放你自己音乐的小岛</p>
 
-        <div class="mark" />
-        <p class="desc">扫码登录，收听你已有权益的音乐。</p>
+        <div class="mx-auto mt-6 h-[3px] w-[26px] rounded-[2px] bg-accent opacity-75" />
+        <p class="mt-5 text-base leading-[1.7] text-muted">扫码登录，收听你已有权益的音乐。</p>
 
-        <ul class="features">
-          <li>
-            <Icon name="spark" :size="15" />
+        <ul class="mb-[30px] mt-6 flex list-none flex-col gap-3 text-left">
+          <li class="flex items-center gap-2.5 text-sm text-muted">
+            <Icon class="flex-none text-accent" name="spark" :size="15" />
             <span>官方扫码授权，不接触你的密码</span>
           </li>
-          <li>
-            <Icon name="note" :size="15" />
+          <li class="flex items-center gap-2.5 text-sm text-muted">
+            <Icon class="flex-none text-accent" name="note" :size="15" />
             <span>只在本机保存最小音乐会话</span>
           </li>
-          <li>
-            <Icon name="heart" :size="15" />
+          <li class="flex items-center gap-2.5 text-sm text-muted">
+            <Icon class="flex-none text-accent" name="heart" :size="15" />
             <span>不下载、不解密、不转码</span>
           </li>
         </ul>
 
-        <button class="primary" :disabled="loggingIn" @click="login()">
+        <button
+          class="flex h-[42px] w-full items-center justify-center gap-2 rounded-md bg-ink text-base text-panel transition-opacity enabled:hover:opacity-85 disabled:cursor-default disabled:opacity-50"
+          :disabled="loggingIn"
+          @click="login()"
+        >
           <Icon name="spark" :size="16" />
           {{ loggingIn ? "等待授权…" : "扫码登录" }}
         </button>
 
-        <p v-if="loginError" class="error">{{ loginError }}</p>
+        <p v-if="loginError" class="mt-3.5 text-sm leading-normal text-danger">{{ loginError }}</p>
 
-        <p class="footnote">登录即表示你确认仅播放本人账号已有权益的音频</p>
+        <p class="mt-[22px] text-xs leading-[1.6] text-faint">登录即表示你确认仅播放本人账号已有权益的音频</p>
       </div>
     </div>
   </ScrollArea>
 </template>
-
-<style scoped>
-.login {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  overflow: hidden;
-  background: var(--base);
-}
-
-.card {
-  width: 420px;
-  max-width: calc(100vw - 48px);
-  padding: 48px 44px 34px;
-  text-align: center;
-  background: var(--bg);
-  border-radius: var(--r-xl);
-  box-shadow: var(--stage-shadow);
-}
-
-.logo {
-  display: flex;
-  justify-content: center;
-  color: var(--accent);
-  margin-bottom: 14px;
-}
-
-.brand {
-  font-size: var(--fs-3xl);
-  font-weight: 600;
-  letter-spacing: 5px;
-  text-indent: 5px;
-}
-
-.slogan {
-  margin-top: 7px;
-  font-size: var(--fs-sm);
-  letter-spacing: 1px;
-  color: var(--faint);
-}
-
-/* 不用 1px 分割线，靠一小段强调色色块做视觉停顿 */
-.mark {
-  width: 26px;
-  height: 3px;
-  margin: 24px auto 0;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0.75;
-}
-
-.desc {
-  margin-top: 20px;
-  font-size: var(--fs-base);
-  line-height: 1.7;
-  color: var(--muted);
-}
-
-.features {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 24px 0 30px;
-  list-style: none;
-  text-align: left;
-}
-
-.features li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.features svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.primary {
-  width: 100%;
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-size: var(--fs-base);
-  color: var(--bg);
-  background: var(--text);
-  border-radius: var(--r-md);
-  transition: opacity 0.15s ease;
-}
-
-.primary:hover:not(:disabled) {
-  opacity: 0.85;
-}
-
-.primary:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.error {
-  margin-top: 14px;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  color: var(--danger);
-}
-
-.footnote {
-  margin-top: 22px;
-  font-size: var(--fs-xs);
-  line-height: 1.6;
-  color: var(--faint);
-}
-</style>

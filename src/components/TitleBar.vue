@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
 
     <div
       ref="searchBox"
-      class="absolute left-1/2 top-1/2 flex h-7 w-[280px] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-md bg-surface px-[11px] text-faint transition-colors focus-within:bg-base"
+      class="absolute left-1/2 top-1/2 flex h-7 w-[280px] -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-md bg-surface px-[11px] text-faint transition-colors focus-within:bg-shell"
     >
       <button class="flex items-center text-faint hover:text-ink" title="打开搜索页" @click="openSearchPage">
         <Icon name="search" :size="15" />
@@ -296,13 +296,13 @@ onBeforeUnmount(() => {
             >
               <img
                 v-if="artist.coverUrl"
-                class="h-6 w-6 flex-none rounded-full bg-base object-cover"
+                class="h-6 w-6 flex-none rounded-full bg-shell object-cover"
                 :src="artist.coverUrl"
                 alt=""
               />
               <span
                 v-else
-                class="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-base text-faint"
+                class="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-shell text-faint"
               >
                 <Icon name="person" :size="13" />
               </span>

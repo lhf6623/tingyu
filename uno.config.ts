@@ -14,7 +14,9 @@ export default defineConfig({
   presets: [presetWind3()],
   theme: {
     colors: {
-      base: "var(--base)",
+      // 底层窗色。叫 shell 而不是 base：base 已经是字号档位，
+      // 同名会让 text-base 被解析成颜色，把正文染成窗底色。
+      shell: "var(--base)",
       // 第二层内容面板（对应旧变量 --bg，避免和 bg 工具类混淆）
       panel: "var(--bg)",
       surface: "var(--surface)",

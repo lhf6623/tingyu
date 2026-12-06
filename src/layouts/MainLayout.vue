@@ -69,7 +69,7 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
 
 <template>
   <div
-    class="grid h-full grid-cols-[var(--nav-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-2.5 bg-base pb-2.5 pr-2.5 pt-2.5"
+    class="grid h-full grid-cols-[var(--nav-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-2.5 bg-shell pb-2.5 pr-2.5 pt-2.5"
   >
     <SideBar
       :authenticated="isAuthenticated"

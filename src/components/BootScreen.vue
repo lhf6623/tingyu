@@ -11,7 +11,7 @@ import WindowBar from "./WindowBar.vue";
 
 <template>
   <div
-    class="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden rounded-[var(--win-radius)] bg-base text-accent"
+    class="fixed inset-0 z-[60] flex items-center justify-center overflow-hidden rounded-[var(--win-radius)] bg-shell text-accent"
     data-tauri-drag-region
   >
     <WindowBar />

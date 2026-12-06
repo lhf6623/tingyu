@@ -105,34 +105,43 @@ onMounted(() => void refreshCache());
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
-      <header class="head"><h2>设置</h2></header>
+    <section class="page pb-6 [container-type:inline-size]">
+      <header class="mb-4.5"><h2 class="text-lg font-medium">设置</h2></header>
 
-      <div class="cols">
-        <div class="col">
-          <div class="group">
-            <h3>外观</h3>
-            <div class="row">
-              <span class="label">主题</span>
-              <div class="segmented">
+      <div class="cols grid grid-cols-2 items-start gap-x-3.5">
+        <div class="min-w-0">
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">外观</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">主题</span>
+              <div class="flex gap-0.5 rounded-md bg-shell p-[3px]">
                 <button
                   v-for="item in THEME_MODES"
                   :key="item.value"
-                  :class="{ on: themeMode === item.value }"
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    themeMode === item.value
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
                   @click="setMode(item.value)"
                 >
                   {{ item.label }}
                 </button>
               </div>
             </div>
-            <div class="row">
-              <span class="label">强调色</span>
-              <div class="swatches">
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">强调色</span>
+              <div class="flex items-center gap-3 pr-1">
                 <button
                   v-for="item in ACCENTS"
                   :key="item.value"
-                  class="swatch"
-                  :class="{ on: themeAccent === item.value }"
+                  class="relative h-[17px] w-[17px] flex-none rounded-full transition-transform hover:scale-[1.12]"
+                  :class="
+                    themeAccent === item.value
+                      ? `after:absolute after:-inset-1 after:rounded-full after:border-2 after:border-solid after:border-muted after:content-['']`
+                      : ''
+                  "
                   :style="{ background: item.swatch }"
                   :title="item.label"
                   :aria-label="item.label"
@@ -141,129 +150,171 @@ onMounted(() => void refreshCache());
                 />
               </div>
             </div>
-            <p class="note">「跟随系统」随系统深浅模式自动切换。</p>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">「跟随系统」随系统深浅模式自动切换。</p>
           </div>
 
-          <div class="group">
-            <h3>播放</h3>
-            <div class="row">
-              <span class="label">音质</span>
-              <div class="segmented">
-                <button :class="{ on: state.quality === 'standard' }" @click="player.setQuality('standard')">
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">播放</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">音质</span>
+              <div class="flex gap-0.5 rounded-md bg-shell p-[3px]">
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    state.quality === 'standard'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="player.setQuality('standard')"
+                >
                   标准
                 </button>
-                <button :class="{ on: state.quality === 'lossless' }" @click="player.setQuality('lossless')">
+                <button
+                  class="rounded-sm px-3 py-[3px] text-sm"
+                  :class="
+                    state.quality === 'lossless'
+                      ? 'bg-panel text-ink shadow-[0_1px_3px_rgba(0,0,0,.09)]'
+                      : 'text-faint'
+                  "
+                  @click="player.setQuality('lossless')"
+                >
                   无损
                 </button>
               </div>
             </div>
-            <div class="row">
-              <span class="label">播放模式</span>
-              <button class="value" @click="player.cycleMode()">{{ modeText }} ›</button>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">播放模式</span>
+              <button class="text-sm text-muted hover:text-ink" @click="player.cycleMode()">
+                {{ modeText }} ›
+              </button>
             </div>
-            <p class="note">无损需账号权限，实际音质以服务端为准。</p>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">无损需账号权限，实际音质以服务端为准。</p>
           </div>
 
-          <div class="group">
-            <h3>窗口</h3>
-            <div class="row">
-              <span class="label">关闭窗口时最小化到托盘</span>
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">窗口</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">关闭窗口时最小化到托盘</span>
               <button
-                class="switch"
-                :class="{ on: state.closeToTray }"
+                class="relative h-[19px] w-[34px] flex-none rounded-lg transition-colors"
+                :class="state.closeToTray ? 'bg-accent' : 'bg-line'"
                 :aria-pressed="state.closeToTray"
                 @click="player.setCloseToTray(!state.closeToTray)"
               >
-                <span class="knob" />
+                <span
+                  class="absolute left-0.5 top-0.5 h-[15px] w-[15px] rounded-full bg-panel transition-transform"
+                  :class="state.closeToTray ? 'translate-x-[15px]' : ''"
+                />
               </button>
             </div>
-            <p class="note">关闭后应用在托盘继续运行，右键托盘图标可退出。</p>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">关闭后应用在托盘继续运行，右键托盘图标可退出。</p>
           </div>
 
-          <div class="group">
-            <h3>快捷键</h3>
-            <div v-for="action in SHORTCUT_ORDER" :key="action" class="row">
-              <span class="label">{{ SHORTCUT_LABELS[action] }}</span>
-              <span class="keys">
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">快捷键</h3>
+            <div v-for="action in SHORTCUT_ORDER" :key="action" class="flex items-center justify-between py-2">
+              <span class="text-base">{{ SHORTCUT_LABELS[action] }}</span>
+              <span class="flex items-center gap-2.5">
                 <button
-                  class="keycap"
-                  :class="{ recording: recording === action }"
+                  class="min-w-[110px] flex-none rounded-sm border border-solid border-b-2 bg-panel px-3 py-[3px] text-center text-sm"
+                  :class="
+                    recording === action
+                      ? 'border-accent text-accent'
+                      : 'border-line text-muted hover:text-ink'
+                  "
                   @click="startRecording(action)"
                 >
                   {{ keyText(action) }}
                 </button>
-                <span class="global-toggle" title="系统级快捷键，窗口未聚焦时也生效">
-                  <span class="mini-label">全局</span>
+                <span class="flex items-center gap-1.5" title="系统级快捷键，窗口未聚焦时也生效">
+                  <span class="text-xs text-faint">全局</span>
                   <button
-                    class="switch"
-                    :class="{ on: globalOn[action] }"
+                    class="relative h-[19px] w-[34px] flex-none rounded-lg transition-colors"
+                    :class="globalOn[action] ? 'bg-accent' : 'bg-line'"
                     :aria-pressed="globalOn[action]"
                     @click="setGlobal(action, !globalOn[action])"
                   >
-                    <span class="knob" />
+                    <span
+                      class="absolute left-0.5 top-0.5 h-[15px] w-[15px] rounded-full bg-panel transition-transform"
+                      :class="globalOn[action] ? 'translate-x-[15px]' : ''"
+                    />
                   </button>
                 </span>
               </span>
             </div>
-            <p v-if="shortcutError" class="bad-note">{{ shortcutError }}</p>
-            <div class="row">
-              <span class="label">恢复默认键位</span>
-              <button class="action" @click="resetAll">重置</button>
+            <p v-if="shortcutError" class="mt-1.5 text-xs text-danger">{{ shortcutError }}</p>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">恢复默认键位</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="resetAll">
+                重置
+              </button>
             </div>
-            <p class="note">Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。</p>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">
+              Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。
+            </p>
           </div>
-            </div>
+        </div>
 
-            <div class="col">
-          <div class="group">
-            <h3>缓存</h3>
-            <div class="row">
-              <span class="label">重新加载界面</span>
-              <button class="action" @click="reloadUI">重新加载</button>
+        <div class="min-w-0">
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">缓存</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">重新加载界面</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="reloadUI">
+                重新加载
+              </button>
             </div>
-            <div class="row">
-              <span class="label">打开控制台</span>
-              <button class="action" @click="openDevtools">打开</button>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">打开控制台</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="openDevtools">
+                打开
+              </button>
             </div>
-            <div class="row">
-              <span class="label">刷新收藏与歌单</span>
-              <button class="action" @click="refreshData">刷新</button>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">刷新收藏与歌单</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="refreshData">
+                刷新
+              </button>
             </div>
-            <div class="row">
-              <span class="label">歌词缓存</span>
-              <span class="value static">{{ cacheText }}</span>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">歌词缓存</span>
+              <span class="text-sm text-faint">{{ cacheText }}</span>
             </div>
-            <div class="row">
-              <span class="label">清除歌词缓存</span>
-              <button class="danger" @click="clearCache">清除</button>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">清除歌词缓存</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-danger" @click="clearCache">
+                清除
+              </button>
             </div>
-            <p class="note">重新加载会刷新整个页面；歌词文本按 90 天缓存。</p>
-          </div>
-
-          <div class="group">
-            <h3>账号</h3>
-            <div class="row">
-              <span class="label">当前账号</span>
-              <span class="value static">{{ accountLabel ?? "未登录" }}</span>
-            </div>
-            <div class="row">
-              <span class="label">音乐会话到期</span>
-              <span class="value static">{{ expireText }}</span>
-            </div>
-            <div class="row">
-              <span class="label">退出登录</span>
-              <button class="danger" @click="logout()">退出</button>
-            </div>
-            <p class="note">会话失效后需重新扫码登录。</p>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">重新加载会刷新整个页面；歌词文本按 90 天缓存。</p>
           </div>
 
-          <div class="group">
-            <h3>关于</h3>
-            <div class="row">
-              <span class="label">版本</span>
-              <span class="value static">{{ version }}</span>
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">账号</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">当前账号</span>
+              <span class="text-sm text-faint">{{ accountLabel ?? "未登录" }}</span>
             </div>
-            <p class="note">
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">音乐会话到期</span>
+              <span class="text-sm text-faint">{{ expireText }}</span>
+            </div>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">退出登录</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-danger" @click="logout()">
+                退出
+              </button>
+            </div>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">会话失效后需重新扫码登录。</p>
+          </div>
+
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">关于</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">版本</span>
+              <span class="text-sm text-faint">{{ version }}</span>
+            </div>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">
               听屿 Tingyu · 非官方第三方桌面客户端，与任何音乐服务提供方无隶属或合作关系，仅供个人学习自用。
             </p>
           </div>
@@ -274,230 +325,11 @@ onMounted(() => void refreshCache());
 </template>
 
 <style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-/* 两列铺满内容区。用 container query 按内容区自身宽度判断，比 viewport 媒体查询
- * 准——视口宽度还要先扣掉侧栏 202px，用媒体查询会把默认 1100 宽的窗口误判成单列。 */
-.page {
-  container-type: inline-size;
-}
-
-.cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 14px;
-  align-items: start;
-}
-
-/* 内容区窄到放不下两列（每列至少 340px）时退回单列 */
+/* 两列铺满内容区。container query 按内容区自身宽度判断，
+ * 比 viewport 媒体查询准——视口宽度还要先扣掉侧栏 202px。 */
 @container (max-width: 694px) {
   .cols {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.col {
-  min-width: 0;
-}
-
-.head {
-  margin-bottom: 18px;
-}
-
-.head h2 {
-  font-size: var(--fs-lg);
-  font-weight: 500;
-}
-
-/* 每个分组是白色面板里一块浅灰圆角卡，行之间靠留白分开，全站不再有横线 */
-.group {
-  margin-bottom: 14px;
-  padding: 14px 18px 16px;
-  background: var(--surface);
-  border-radius: var(--r-lg);
-}
-
-.group h3 {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--muted);
-  margin-bottom: 6px;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 0;
-}
-
-.label {
-  font-size: var(--fs-base);
-}
-
-.value {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
-
-.value:hover:not(.static) {
-  color: var(--text);
-}
-
-.value.static {
-  color: var(--faint);
-}
-
-.segmented {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--base);
-  border-radius: var(--r-md);
-}
-
-.segmented button {
-  font-size: var(--fs-sm);
-  color: var(--faint);
-  padding: 3px 12px;
-  border-radius: var(--r-sm);
-}
-
-.segmented button.on {
-  color: var(--text);
-  background: var(--bg);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09);
-}
-
-.swatches {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-right: 4px;
-}
-
-.swatch {
-  position: relative;
-  width: 17px;
-  height: 17px;
-  flex: none;
-  border-radius: 50%;
-  transition: transform 0.14s ease;
-}
-
-.swatch:hover {
-  transform: scale(1.12);
-}
-
-/* 选中环用伪元素 border 画圆：整数像素、跟随圆角，不会像非整数 box-shadow
- * 那样在缩放屏上被像素对齐成一厚一薄。inset 负值留出底色间隙。 */
-.swatch.on::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 2px solid var(--muted);
-}
-
-.action,
-.danger {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  background: var(--bg);
-  border-radius: var(--r-sm);
-  padding: 4px 13px;
-}
-
-/* 键位帽：仿按键的浅底描边小方块，录制中用强调色提示在等输入。
- * 右侧「全局」开关复用窗口组的 switch 样式。 */
-.keycap {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 2px;
-  border-radius: var(--r-sm);
-  padding: 3px 12px;
-  min-width: 110px;
-  text-align: center;
-  flex: none;
-}
-
-.keycap:hover {
-  color: var(--text);
-}
-
-.keycap.recording {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.keys {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.global-toggle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mini-label {
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.bad-note {
-  margin-top: 6px;
-  font-size: var(--fs-xs);
-  color: var(--danger);
-}
-
-.action:hover {
-  color: var(--text);
-}
-
-.danger {
-  color: var(--danger);
-}
-
-.switch {
-  position: relative;
-  width: 34px;
-  height: 19px;
-  border-radius: var(--r-lg);
-  background: var(--line-strong);
-  transition: background 0.15s ease;
-  flex: none;
-}
-
-.switch.on {
-  background: var(--accent);
-}
-
-.knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--bg);
-  transition: transform 0.15s ease;
-}
-
-.switch.on .knob {
-  transform: translateX(15px);
-}
-
-.note {
-  margin-top: 8px;
-  font-size: var(--fs-xs);
-  line-height: 1.7;
-  color: var(--faint);
 }
 </style>

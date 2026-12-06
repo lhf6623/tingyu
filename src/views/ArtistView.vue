@@ -168,7 +168,7 @@ onBeforeUnmount(() => seen.clear());
 
 <template>
   <ScrollArea class="sa-page">
-    <section class="page">
+    <section class="page pb-6">
       <DetailHeader
         :cover-url="artist?.coverUrl"
         :title="artist?.name ?? ''"
@@ -178,37 +178,60 @@ onBeforeUnmount(() => seen.clear());
         @play-all="playAll"
       />
 
-      <div class="tabs">
+      <div class="mb-1.5 mt-4.5 flex gap-5.5 border-b border-solid border-line">
         <button
-          class="tab"
-          :class="{ on: tab === 'featured' }"
+          class="relative px-0.5 pb-2.5 pt-2 text-base"
+          :class="
+            tab === 'featured'
+              ? `font-medium text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-pill after:bg-accent after:content-['']`
+              : 'text-muted hover:text-ink'
+          "
           @click="tab = 'featured'"
         >精选歌曲</button>
         <button
-          class="tab"
-          :class="{ on: tab === 'all' }"
+          class="relative px-0.5 pb-2.5 pt-2 text-base"
+          :class="
+            tab === 'all'
+              ? `font-medium text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-pill after:bg-accent after:content-['']`
+              : 'text-muted hover:text-ink'
+          "
           @click="tab = 'all'"
         >全部歌曲</button>
         <button
-          class="tab"
-          :class="{ on: tab === 'albums' }"
+          class="relative px-0.5 pb-2.5 pt-2 text-base"
+          :class="
+            tab === 'albums'
+              ? `font-medium text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-pill after:bg-accent after:content-['']`
+              : 'text-muted hover:text-ink'
+          "
           @click="tab = 'albums'"
         >专辑</button>
       </div>
 
-      <div v-if="listError" class="error">
+      <div v-if="listError" class="flex items-center gap-2.5 py-6 text-sm text-faint">
         <span>{{ tab === 'all' ? '专辑加载失败' : '加载失败' }}</span>
         <button class="btn-ghost" @click="tab === 'all' ? loadNextAlbum() : load()">重试</button>
       </div>
 
       <template v-else-if="tab === 'albums'">
-        <div v-if="loading" class="hint">加载中…</div>
-        <div v-else-if="!albums.length" class="hint">暂无专辑</div>
-        <div v-else class="albums">
-          <button v-for="album in albums" :key="album.id" class="card" @click="openAlbum(album)">
-            <img v-if="album.coverUrl" class="cover" :src="album.coverUrl" alt="" loading="lazy" />
-            <span v-else class="cover" />
-            <span class="title ellipsis">{{ album.title }}</span>
+        <div v-if="loading" class="py-6 text-sm text-faint">加载中…</div>
+        <div v-else-if="!albums.length" class="py-6 text-sm text-faint">暂无专辑</div>
+        <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-x-3.5 gap-y-4">
+          <button
+            v-for="album in albums"
+            :key="album.id"
+            class="flex min-w-0 flex-col gap-1.5 text-left"
+            @click="openAlbum(album)"
+          >
+            <img
+              v-if="album.coverUrl"
+              class="block aspect-square w-full rounded-md bg-surface object-cover"
+              :src="album.coverUrl"
+              alt=""
+              loading="lazy"
+            />
+            <span v-else class="block aspect-square w-full rounded-md bg-surface" />
+            <span class="text-sm ellipsis">{{ album.title }}</span>
           </button>
         </div>
       </template>
@@ -225,107 +248,10 @@ onBeforeUnmount(() => seen.clear());
         />
 
         <!-- 全部歌曲：每次进入视口拉下一张专辑，加载完移除哨兵 -->
-        <div v-if="canLoadMore" ref="sentinel" class="sentinel">
+        <div v-if="canLoadMore" ref="sentinel" class="flex min-h-[44px] items-center justify-center text-xs text-faint">
           <span v-if="allLoading">加载下一张专辑…</span>
         </div>
       </template>
     </section>
   </ScrollArea>
 </template>
-
-<style scoped>
-.page {
-  padding-bottom: 24px;
-}
-
-.tabs {
-  display: flex;
-  gap: 22px;
-  margin: 18px 0 6px;
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.tab {
-  position: relative;
-  padding: 8px 2px 10px;
-  font-size: var(--fs-base);
-  color: var(--muted);
-}
-
-.tab:hover {
-  color: var(--text);
-}
-
-.tab.on {
-  color: var(--text);
-  font-weight: 500;
-}
-
-.tab.on::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: var(--r-pill);
-  background: var(--accent);
-}
-
-.sentinel {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  font-size: var(--fs-xs);
-  color: var(--faint);
-}
-
-.hint {
-  padding: 24px 0;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.error {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 0;
-  font-size: var(--fs-sm);
-  color: var(--faint);
-}
-
-.block-title {
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--muted);
-  margin: 26px 0 10px;
-}
-
-.albums {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 16px 14px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-  min-width: 0;
-}
-
-.cover {
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: var(--r-md);
-  background: var(--surface);
-  object-fit: cover;
-}
-
-.title {
-  font-size: var(--fs-sm);
-}
-</style>
