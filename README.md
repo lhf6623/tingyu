@@ -113,7 +113,7 @@ pnpm test                 # Rust 单测
 | 托盘图标 + 关闭到托盘 + 托盘控制上一首/播放暂停/下一首 | 关闭拦截实测通过；托盘菜单与事件接线在读码层完整 |
 | 自绘标题栏（最小化/最大化/关闭 + 顶部全局搜索） | **真机验证通过**（搜索候选分层；窗口按钮在） |
 | 媒体键：macOS 控制中心（标题 / 歌手 / 专辑 / 封面 / 进度 / 播放暂停 / 上下一首） | **已实现**（Rust 全量接管 Now Playing + 6 个命令，封面后台预取）；Windows SMTC / Linux MPRIS 未实现 |
-| 迷你播放器 | 未开始 |
+| 迷你播放器 | **真机验证通过**（420×96 常驻条：上一首 / 播放暂停 / 下一首、进度点击与拖动、Esc 或按钮退出并还原窗口；窗口未聚焦时首次点击只激活不拖拽） |
 | 桌面歌词（独立置顶歌词窗，可锁定 / 鼠标穿透） | 未开始 |
 
 ## 持久化
@@ -131,7 +131,7 @@ pnpm test                 # Rust 单测
 
 ```
 src/
-  components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay
+  components/    外壳：SideBar TitleBar PlayerBar QueuePane LyricsOverlay MiniPlayer
                  通用件：TrackList CoverGrid DetailHeader Icon ToastHost
                  滚动：ScrollArea（原生条透明 + 自绘滑块，指针移进来才出现）
                  无边框窗口：WindowBar / WindowControls（登录页与主界面共用）
@@ -141,6 +141,7 @@ src/
   stores/        模块级单例：usePlayer（对外门面，player/ 下拆 state / playback / queue /
                  lyrics / listening）useAuth（会话）useCache（页面失效）usePlaylists useDiscover
                  useSearch useLibrary useTheme useToast useShortcuts（键位表）
+                 useMini（迷你窗口进出与启动还原）
   composables/   纯逻辑与接线：usePlaybackShortcuts（快捷键与托盘）useWindowControls（窗口控制 +
                  macOS 拖拽守卫）useCoverTint（封面主色）useHistoryNav（返回/前进）
                  useInfiniteScroll（哨兵续页）useFirstPage / usePlaylistFirstPage（首屏请求去重）

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Icon from "./Icon.vue";
 import { api, artistText, errorText, maskDuration } from "../api";
 import { useLibrary } from "../stores/useLibrary";
+import { useMini } from "../stores/useMini";
 import { PLAY_MODE_META, usePlayer } from "../stores/usePlayer";
 import { useToast } from "../stores/useToast";
 
@@ -10,6 +11,11 @@ const player = usePlayer();
 const { state, current, progress } = player;
 const library = useLibrary();
 const toast = useToast();
+const mini = useMini();
+
+function openMini() {
+  void mini.enter();
+}
 
 function toggleLyrics() {
   if (!current.value) return;
@@ -215,6 +221,9 @@ const volumePercent = computed(() => Math.round(state.volume * 100));
         @click="player.setQuality(state.quality === 'lossless' ? 'standard' : 'lossless')"
       >
         {{ state.quality === "lossless" ? "无损" : "标准" }}
+      </button>
+      <button class="icon-btn" title="迷你播放器" @click="openMini">
+        <Icon name="mini" :size="16" />
       </button>
       <button
         class="icon-btn"

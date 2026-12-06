@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
 import LyricsOverlay from "../components/LyricsOverlay.vue";
+import MiniPlayer from "../components/MiniPlayer.vue";
 import PlayerBar from "../components/PlayerBar.vue";
 import QueuePane from "../components/QueuePane.vue";
 import SideBar from "../components/SideBar.vue";
 import TitleBar from "../components/TitleBar.vue";
 import { useAuth } from "../stores/useAuth";
 import { useCache } from "../stores/useCache";
+import { useMini } from "../stores/useMini";
 import { usePlayer } from "../stores/usePlayer";
 import { usePlaybackShortcuts } from "../composables/usePlaybackShortcuts";
 
@@ -21,7 +23,14 @@ import { usePlaybackShortcuts } from "../composables/usePlaybackShortcuts";
 const route = useRoute();
 const { isAuthenticated, accountLabel, expireTime, logout, relogin } = useAuth();
 const { version } = useCache();
-const { state } = usePlayer();
+const player = usePlayer();
+const { state } = player;
+const { isMini } = useMini();
+
+// 迷你条没有歌词页的位置：进来时收起，退出迷你也不会突然盖回来。
+watch(isMini, (on) => {
+  if (on) player.closeLyrics();
+});
 
 // 快捷键与托盘事件的接线跟着主界面走：登录页上没有它，看不见的播放器不会被驱动。
 usePlaybackShortcuts();
@@ -60,8 +69,11 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
       <QueuePane v-if="queueVisible" />
     </div>
 
-    <LyricsOverlay />
+    <LyricsOverlay v-if="!isMini" />
   </div>
+
+  <!-- 和歌词页同一层：整窗浮层，自己带窗口级操作，不挤占外壳布局 -->
+  <MiniPlayer />
 </template>
 
 <style scoped>

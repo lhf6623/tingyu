@@ -3,6 +3,7 @@ import App from "./App.vue";
 import { router } from "./router";
 import { installAuth } from "./stores/useAuth";
 import { usePlayer } from "./stores/usePlayer";
+import { restoreAfterMini } from "./stores/useMini";
 import { initTheme } from "./stores/useTheme";
 import { installDragFocusGuard } from "./composables/useWindowControls";
 import "./styles.css";
@@ -18,6 +19,10 @@ installAuth(router);
 
 // 恢复上次的队列与播放偏好（只恢复状态，不自动播放）。
 void usePlayer().hydrate();
+
+// 上次是在迷你态退出的：窗口尺寸会被 window-state 记成小条，这里先拉回常规尺寸。
+// 正常启动没有这个标记，函数直接返回。
+void restoreAfterMini();
 
 // 桌面应用不弹浏览器原生右键菜单（检查元素、返回等），列表里的自定义菜单照常触发。
 // 输入框/可编辑区域保留原生菜单，否则复制粘贴会很难用。
