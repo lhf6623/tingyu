@@ -174,14 +174,16 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        ref="bar"
         class="progress"
         @pointerdown.stop="onSeekDown"
         @pointermove="onSeekMove"
         @pointerup="onSeekUp"
         @pointercancel="onSeekUp"
       >
-        <div class="fill" :style="{ width: progress * 100 + '%' }" />
+        <div ref="bar" class="rail">
+          <div class="fill" :style="{ width: progress * 100 + '%' }" />
+          <div v-if="state.duration > 0" class="dot" :style="{ left: progress * 100 + '%' }" />
+        </div>
       </div>
     </div>
   </Transition>
@@ -360,41 +362,68 @@ onBeforeUnmount(() => {
   transform: none;
 }
 
-/* 贴底的进度线：2px 视觉、8px 命中区；hover 时变成 4px。 */
+/* 进度不再贴死底边：缩成一条悬空的小滑轨（左右各留 12px、离底 8px），
+ * 圆头、白点游标，和右边的圆形播放键是同一套圆角语言。
+ * 命中区仍然是整条底边，拖起来不用瞄准。 */
 .progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 8px;
+  height: 18px;
+  padding: 0 10px 8px;
+  display: flex;
+  align-items: flex-end;
   cursor: pointer;
   z-index: 2;
 }
 
-.progress::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
+.rail {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.16);
-  transition: height 0.12s ease;
+  transition:
+    height 0.14s ease,
+    background-color 0.14s ease;
 }
 
 .fill {
   position: absolute;
   left: 0;
+  top: 0;
   bottom: 0;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.45);
-  transition: height 0.12s ease;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.96));
 }
 
-.progress:hover::before,
-.progress:hover .fill {
+/* 游标是整条里第二个「实心白点」，跟播放键呼应；0 时长时没有意义，隐藏。 */
+.dot {
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 7px rgba(255, 255, 255, 0.55);
+  transition:
+    width 0.14s ease,
+    height 0.14s ease,
+    margin-left 0.14s ease;
+}
+
+.progress:hover .rail {
   height: 4px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.progress:hover .dot {
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
 }
 
 .mini-capsule-enter-active,
