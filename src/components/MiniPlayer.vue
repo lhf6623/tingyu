@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import Icon from "./Icon.vue";
-import { api, artistText, maskDuration } from "../api";
+import { api, artistText } from "../api";
 import { useCoverTint } from "../composables/useCoverTint";
 import { useWindowControls } from "../composables/useWindowControls";
 import { useLibrary } from "../stores/useLibrary";
@@ -56,14 +56,7 @@ const backdropStyle = computed(() => ({
   backgroundImage: current.value?.coverUrl ? `url("${current.value.coverUrl}")` : "none",
 }));
 
-const subText = computed(() => {
-  if (!current.value) return "";
-  const time =
-    state.duration > 0
-      ? `${maskDuration(state.position * 1000)} / ${maskDuration(state.duration * 1000)}`
-      : maskDuration(state.position * 1000);
-  return [artistText(current.value), time].filter(Boolean).join(" · ");
-});
+const subText = computed(() => (current.value ? artistText(current.value) : ""));
 
 const bar = ref<HTMLDivElement | null>(null);
 const seeking = ref(false);
@@ -175,7 +168,7 @@ onBeforeUnmount(() => {
         <div class="controls">
           <div class="actions">
             <button class="icon-btn" title="上一首" :disabled="!current" @click="player.previous()">
-              <Icon name="prev" :size="12" />
+              <Icon name="prev" :size="14" />
             </button>
             <button
               class="play"
@@ -184,16 +177,16 @@ onBeforeUnmount(() => {
               @click="player.toggle()"
             >
               <span v-if="state.buffering" class="play-loading" aria-hidden="true"><i /><i /><i /></span>
-              <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="12" />
+              <Icon v-else :name="state.playing ? 'pause' : 'play'" :size="14" />
             </button>
             <button class="icon-btn" title="下一首" :disabled="!current" @click="player.next()">
-              <Icon name="next" :size="12" />
+              <Icon name="next" :size="14" />
             </button>
           </div>
 
           <div class="state">
             <button class="icon-btn" :title="modeLabel" @click="player.cycleMode()">
-              <Icon :name="modeIcon" :size="12" />
+              <Icon :name="modeIcon" :size="14" />
             </button>
             <button
               class="icon-btn fav"
@@ -202,13 +195,13 @@ onBeforeUnmount(() => {
               :title="favorite ? '取消收藏' : '收藏'"
               @click="toggleFavorite"
             >
-              <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="12" />
+              <Icon :name="favorite ? 'heart-filled' : 'heart'" :size="14" />
             </button>
             <button class="icon-btn narrow" title="退出迷你播放器" @click="exitMini">
-              <Icon name="win-restore" :size="11" />
+              <Icon name="win-restore" :size="13" />
             </button>
             <button class="icon-btn narrow" title="关闭到托盘" @click="close">
-              <Icon name="close" :size="11" />
+              <Icon name="close" :size="13" />
             </button>
           </div>
         </div>
@@ -351,6 +344,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 0;
+  /* flex 子项默认 min-width:auto，会被内容撑住；不写 0 的话 max-width:0 也收不干净，
+   * 隐藏的播放键会一直占着右侧空间。 */
+  min-width: 0;
   max-width: 0;
   overflow: hidden;
   opacity: 0;
@@ -365,7 +361,7 @@ onBeforeUnmount(() => {
 }
 
 .mini:hover .actions {
-  max-width: 76px;
+  max-width: 78px;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -420,9 +416,9 @@ onBeforeUnmount(() => {
 }
 
 .icon-btn.narrow {
-  width: 16px;
-  height: 16px;
-  color: rgba(255, 255, 255, 0.4);
+  width: 18px;
+  height: 18px;
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .icon-btn.narrow:hover {
@@ -434,8 +430,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   margin: 0 1px;
   border-radius: 50%;
   background: #fff;
