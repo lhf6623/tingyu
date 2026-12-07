@@ -25,6 +25,8 @@
 | `src/composables/usePlayer.ts:266`、`:448-456` | 在途期间 `hasSource=false`，`toggle()` 会退化成**又一次** `loadAndPlay`（正反馈） |
 | `src/components/PlayerBar.vue:138-144` | 三个按钮只在 `!current` 时禁用，`buffering` 期间可无限连点 |
 
+> 表中的行号与 `src/composables/usePlayer.ts` 路径是 2026-11-30 分析当时的状态；12-06 已拆分到 `src/stores/player/`（见第 8 节），行号只对当日代码有效。
+
 ## 3. 推断的主因（待验证）
 
 **macOS 主线程被封面同步下载占住 → 所有同步 command 与事件派发排进同一条串行队列。**
@@ -110,7 +112,7 @@
   「重新加载界面」或 HMR 整页重启。若新实例的 `loadSeq` 从 0 开始，前几次 load 的序号会小于
   Rust 记住的值、被 `is_current` 全部丢掉，界面永远停在「正在加载」。现在 `loadSeq = Date.now()`，
   保证新实例一定大于旧实例（已在一次 HMR 卡死后验证并修复）。
-- 静态检查：`cargo test` 29 项、`vue-tsc --noEmit`、`pnpm build`、`cargo check` 全绿。
+- 静态检查：`cargo test` 38 项（实施时 29 项，之后随新模块补测）、`vue-tsc --noEmit`、`pnpm build`、`cargo check` 全绿。
 
 ### 仍需人工看一眼
 

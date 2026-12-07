@@ -16,6 +16,10 @@ import { useTauriEvent } from "./useTauriEvent";
  * 迷你条和歌词页都常驻挂载（没显示也在），两边的 focus 监听都会在窗口聚焦时
  * 跑一遍 stop()。这里用 watching 挡住「没 start 过也发 stop」的 IPC：否则每次
  * 焦点回来都会各发一次 stop_window_pointer_watch，而 Rust 侧根本没在轮询。
+ *
+ * 两个平台都需要：macOS 是 AppKit 只给 key window 发鼠标事件；Windows 上
+ * WebView2 失焦后同样不更新 :hover（2026-12-07 试着关掉，迷你胶囊换键和
+ * 歌词页悬停唤回都会失效）。
  */
 export function usePointerInside() {
   const inside = ref(false);

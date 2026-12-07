@@ -24,7 +24,7 @@
 
 ```
 src-tauri/src/
-  main.rs        入口、插件注册、托盘、44 个命令注册
+  main.rs        入口、插件注册、托盘、45 个命令注册
   auth.rs        PKCE、state 校验、Digest 头、回调判定
   api.rs         上游接口（账号 2 个、业务 14 个、资源下载 2 个）
   cover.rs       封面主色提取（Rust 取色 + URL 缓存）
@@ -34,10 +34,12 @@ src-tauri/src/
   login.rs       内置登录窗口 + hms:// 回调拦截
   store.rs       keyring 会话 + 启动静默探测 + 会话提示文件
   state.rs       state.json + 歌词缓存
-  commands.rs    IPC 白名单（26 个命令）
+  commands.rs    业务命令 26 个（账号 / 收藏 / 列表 / 搜索 / 歌词 / 封面 / 状态）+ AppState
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（10 个命令）
   media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
+  pointer.rs     未聚焦时的指针位置补丁：迷你条 / 歌词页的 hover（macOS / Windows 都需要）
 src/
+  main.ts        入口分流：主窗口挂路由 / 播放器，歌词窗只挂歌词视图
   router.ts      路由表：/login + /unlock + MainLayout 下的 9 个页面（详情页参数从 URL 取）
   App.vue        根：启动加载页 + 路由出口 + 全局提示
   layouts/       MainLayout：已登录外壳（侧栏 + 标题栏 + 路由出口 + 播放栏 + 歌词层）
@@ -45,12 +47,15 @@ src/
   components/    外壳零件与列表组件
   stores/        模块级单例（全局状态）：播放器 / 会话 / 收藏 / 歌单 / 推荐 / 搜索 / 主题 / 提示 / 快捷键
                  player/ 下再按 state / playback / queue / lyrics / listening 分开
-  composables/   纯逻辑与接线：快捷键与托盘、窗口控制、封面取色、历史导航、滚动与首屏去重
+  composables/   纯逻辑与接线：快捷键与托盘、窗口控制与失焦 hover、进度拖动、点外收起、
+                 列表播放、封面取色、历史导航、首屏去重
   api.ts         invoke 封装与类型
+  lyricsDoc.ts   歌词译文归一化（`^` 分隔 / 同时间戳合并 → `text` + `translation`）
   lyricsStyle.ts 桌面歌词字体 / 颜色 / 透明度换算（设置页预览与歌词窗共用）
   styles.css     设计变量（明暗两套）+ 全局基础样式与行为动画
-  uno.config.ts  样式入口：设计 token 映射、公共 shortcuts
 ```
+
+`uno.config.ts`（仓库根）是样式入口：设计 token 映射 + 公共 shortcuts；`vite.config.ts` 同时挂 Vue 与 UnoCSS 插件。
 
 ## 样式约定
 
@@ -79,11 +84,11 @@ pnpm test                 # Rust 单测
 
 | 产物 | 路径 | 体积 |
 |---|---|---|
-| 裸 exe | `src-tauri/target/release/tingyu.exe` | 6.5 MiB |
-| MSI | `src-tauri/target/release/bundle/msi/听屿_0.2.6_x64_zh-CN.msi` | 3.1 MiB |
-| NSIS | `src-tauri/target/release/bundle/nsis/听屿_0.2.6_x64-setup.exe` | 2.4 MiB |
+| 裸 exe | `src-tauri/target/release/tingyu.exe` | 6.6 MiB |
+| MSI | `src-tauri/target/release/bundle/msi/听屿_<版本>_x64_zh-CN.msi` | 3.1 MiB |
+| NSIS | `src-tauri/target/release/bundle/nsis/听屿_<版本>_x64-setup.exe` | 2.4 MiB |
 
-体积是 2026-11-30 的 0.1.0 实测构建（重新打包后应基本不变）；文件名里的版本号取自 `src-tauri/tauri.conf.json` 的 `version`，和 `package.json`、`Cargo.toml` 一起改。裸 exe 跟 crate 名走，所以叫 `tingyu.exe`；安装包用产品名「听屿」。
+体积取自 2026-12-02 的 0.2.1 构建（0.1.0 时为 6.5 / 3.1 / 2.4 MiB，两次基本持平；0.2.2 之后没再打 Windows 安装包，重新打包后可能略有变化）。文件名里的版本号取自 `src-tauri/tauri.conf.json` 的 `version`，和 `package.json`、`Cargo.toml` 一起改。裸 exe 跟 crate 名走，所以叫 `tingyu.exe`；安装包用产品名「听屿」。
 
 **中文产品名会让 MSI 打包失败**（`error LGHT0311: code page '1252'`）。WiX 默认用 `en-US.wxl`，代码页容纳不下中文。`tauri.conf.json` 里已经固定：
 
@@ -172,11 +177,14 @@ src/
                  useSearch useLibrary useTheme useToast useShortcuts（键位表）
                  useMini（迷你窗口进出与启动还原）useDesktopLyrics（桌面歌词开关 / 锁定 / 样式）
   composables/   纯逻辑与接线：usePlaybackShortcuts（快捷键与托盘）useWindowControls（窗口控制 +
-                 macOS 拖拽守卫）useSeekBar（进度条拖动）useDismiss（点外面
-                 收起）useTauriEvent（事件订阅）useCoverTint（封面主色）useHistoryNav（返回/前进）
+                 macOS 拖拽守卫）usePointerInside（失焦 hover 补丁接线）useSeekBar（进度条拖动）
+                 useDismiss（点外面收起）useTauriEvent（事件订阅）useListPlayback（列表播放回调）
+                 useCoverTint（封面主色）useHistoryNav（返回 / 前进）
                  useFirstPage / usePlaylistFirstPage（首屏请求去重）
   tauriWindow.ts 取当前窗口（浏览器预览下返回 null，调用方退化成无操作）
 ```
+
+权限按窗口分开：`src-tauri/capabilities/default.json` 给主窗口（核心 IPC、窗口操作、全局快捷键），`desktop-lyrics.json` 只给歌词窗拖动 / 聚焦 / 关闭。
 
 ## 歌词来源
 

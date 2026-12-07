@@ -9,6 +9,10 @@
 //! 不抢焦点、不依赖私有 API；代价是失焦期间 20Hz 的本地坐标查询。
 //! 查询本身通过 run_on_main_thread 回到主线程：取 NSWindow.frame 属于 AppKit，
 //! 不能在后台线程直接碰。
+//!
+//! 起初以为只有 macOS 需要，Windows 上试着关掉过（2026-12-07 真机对比）：
+//! WebView2 失焦后同样不更新 :hover，迷你胶囊换键和歌词页「悬停唤回控制带」
+//! 都会失效，所以两个平台都保留这份补丁。
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
