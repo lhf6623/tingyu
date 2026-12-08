@@ -8,6 +8,7 @@
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "icons": "node scripts/make-icons.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

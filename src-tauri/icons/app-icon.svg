@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- 华为红圆角方形底 -->
+  <rect x="10" y="10" width="180" height="180" rx="42" ry="42" fill="#C7000B"/>
+
+  <!-- 白色双八分音符，整体左移使视觉居中 -->
+  <g>
+    <!-- 左符头 -->
+    <ellipse cx="62" cy="133" rx="18" ry="14" transform="rotate(-20, 62, 133)" fill="#FFFFFF"/>
+    <!-- 右符头 -->
+    <ellipse cx="126" cy="123" rx="18" ry="14" transform="rotate(-20, 126, 123)" fill="#FFFFFF"/>
+    <!-- 左符干 -->
+    <rect x="76" y="49" width="9" height="84" rx="4.5" fill="#FFFFFF"/>
+    <!-- 右符干 -->
+    <rect x="140" y="39" width="9" height="84" rx="4.5" fill="#FFFFFF"/>
+    <!-- 符梁 -->
+    <path d="M76 49 L149 39 L149 61 L76 71 Z" fill="#FFFFFF"/>
+  </g>
+</svg>

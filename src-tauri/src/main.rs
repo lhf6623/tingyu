@@ -132,7 +132,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             }
         });
 
-    // 托盘用单独的高亮图标：应用图标是深色底，放在深色任务栏上几乎看不见。
+    // 托盘图标与应用图标同源（icons/app-icon.svg 生成后把 32px 复制成 tray.png），
+    // 分开留文件只是让托盘加载小图，不必把整张应用图标拖进内存。
     match tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")) {
         Ok(icon) => builder = builder.icon(icon),
         Err(_) => {

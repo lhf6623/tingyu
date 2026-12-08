@@ -74,7 +74,10 @@ pnpm tauri build          # 打包（release + 安装包）
 pnpm tauri build --no-bundle   # 只出 exe，不打安装包（快）
 pnpm typecheck            # vue-tsc
 pnpm test                 # Rust 单测
+pnpm icons                # 由 icons/app-icon.svg 重新生成应用 / 托盘图标
 ```
+
+图标只有一个源文件 `src-tauri/icons/app-icon.svg`：`pnpm icons` 生成桌面端整套图标，并把 32px 那张复制成托盘用的 `tray.png`，任务栏和托盘永远同一张图。
 
 需要 Rust 工具链 + Windows 上装 WebView2 运行时。产物在 `src-tauri/target/release/`（裸 exe）与 `src-tauri/target/release/bundle/`（nsis / msi）。
 
