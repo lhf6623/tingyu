@@ -166,6 +166,18 @@ html[data-theme="dark"][data-accent="amber"] {
   padding: 0;
 }
 
+/* UnoCSS 不自带 preflight：`border-solid` 会把四边的 border-style 一起设成 solid，
+ * 而 `border-b` / `border-t` 这类方向工具类只改那一条边的宽度，其余三边就落回初始值
+ * medium（3px），于是一根分隔线被画成一整圈粗框（歌手页 tab、搜索建议分组标题都中过招）。
+ * 这里补上 Tailwind preflight 的那半句：边框宽度清零、样式先给 solid，
+ * 让方向工具类只影响它指定的那条边。 */
+*,
+::before,
+::after {
+  border-width: 0;
+  border-style: solid;
+}
+
 html,
 body {
   height: 100%;
