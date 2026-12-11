@@ -1,6 +1,6 @@
 [package]
 name = "tingyu"
-version = "0.2.6"
+version = "0.2.7"
 description = "听屿 · 极简桌面音乐播放器（非官方）"
 edition = "2021"
 rust-version = "1.77"
