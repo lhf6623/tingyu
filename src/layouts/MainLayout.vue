@@ -5,7 +5,7 @@ import LyricsOverlay from "../components/LyricsOverlay.vue";
 import MiniPlayer from "../components/MiniPlayer.vue";
 import PlayerBar from "../components/PlayerBar.vue";
 import QueuePane from "../components/QueuePane.vue";
-import SideBar from "../components/SideBar.vue";
+import SideBar from "./sidebar/SideBar.vue";
 import TitleBar from "../components/TitleBar.vue";
 import { useAuth } from "../stores/useAuth";
 import { useCache } from "../stores/useCache";
@@ -63,8 +63,10 @@ const paneKey = computed(() => `${version.value}:${route.fullPath}`);
 </script>
 
 <template>
+  <!-- 左栏宽度由 SideBar 自己管（展开 202 / 收起 40），列用 auto 跟着它一起收放。
+       左侧内边距和中间 gap 现在是 5px（原 10px 的一半），保持收起后左右留白对称。 -->
   <div
-    class="grid h-full grid-cols-[var(--nav-w)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-2.5 bg-shell pb-2.5 pr-2.5 pt-2.5"
+    class="grid h-full grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-[5px] bg-shell pb-2.5 pl-[5px] pr-2.5 pt-2.5"
   >
     <SideBar
       :authenticated="isAuthenticated"

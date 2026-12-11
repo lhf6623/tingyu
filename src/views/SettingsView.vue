@@ -15,6 +15,7 @@ import {
   useShortcuts,
   type ShortcutAction,
 } from "../stores/useShortcuts";
+import { SIDEBAR_TOGGLE_COMBO } from "../stores/useSidebar";
 import { ACCENTS, THEME_MODES, useTheme } from "../stores/useTheme";
 import { useToast } from "../stores/useToast";
 import { useWindowControls } from "../composables/useWindowControls";
@@ -567,8 +568,25 @@ onMounted(() => void refreshCache());
                 重置
               </button>
             </div>
+
+            <!-- 侧栏开关只在窗口内监听，不注册系统级快捷键，所以这行只展示、没有「全局」开关。 -->
+            <div
+              class="mt-1 flex items-center justify-between border-t border-solid border-[color-mix(in_srgb,var(--text)_8%,transparent)] pb-2 pt-2.5"
+            >
+              <span class="text-base">展开 / 收起侧栏</span>
+              <span class="flex items-center gap-2.5">
+                <span
+                  class="min-w-[110px] flex-none rounded-sm border border-solid border-b-2 border-line bg-panel px-3 py-[3px] text-center text-sm text-faint"
+                  :title="`${formatCombo(SIDEBAR_TOGGLE_COMBO)} · 只在听屿窗口聚焦时生效`"
+                >
+                  {{ formatCombo(SIDEBAR_TOGGLE_COMBO) }}
+                </span>
+                <span class="text-xs text-faint">仅窗口内</span>
+              </span>
+            </div>
+
             <p class="mt-2 text-xs leading-[1.7] text-faint">
-              Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。
+              Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。侧栏开关不参与全局注册。
             </p>
           </div>
         </div>

@@ -32,6 +32,11 @@ const PATHS: Record<string, string> = {
   list: '<path d="M4.2 7h15.6M4.2 12h15.6M4.2 17h10"/>',
   "list-plus":
     '<path d="M4.2 7h13M4.2 12h13M4.2 17h8"/><path d="M18.6 12.6v6M15.6 15.6h6"/>',
+  /* 侧栏收起 / 展开：左侧面板 + 指向栏内的箭头，比裸箭头更明确「点的是侧栏」。 */
+  "sidebar-collapse":
+    '<rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4"/><path d="M9.6 4.8v14.4"/><path d="M17 9.2l-3.4 2.8 3.4 2.8"/>',
+  "sidebar-expand":
+    '<rect x="3.2" y="4.8" width="17.6" height="14.4" rx="2.4"/><path d="M9.6 4.8v14.4"/><path d="M13.6 9.2l3.4 2.8-3.4 2.8"/>',
   note: '<circle cx="7.2" cy="17.6" r="2.7"/><path d="M9.9 17.6V6.8L18.8 5v10"/><circle cx="16.1" cy="15" r="2.7"/>',
   back: '<path d="M14.4 5.8L8.2 12l6.2 6.2"/>',
   forward: '<path d="M9.6 5.8L15.8 12l-6.2 6.2"/>',
