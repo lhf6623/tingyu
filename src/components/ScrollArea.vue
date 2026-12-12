@@ -14,7 +14,7 @@ import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef
  * 外面再套一层真正的滚动容器，就会变成所有页面共用一个滚动区，缓存位置也就丢了。
  *
  * 组件做三件事：
- * 1. 把子元素的原生滚动条整条变透明（保留 10px 槽位，内容宽度不变）；
+ * 1. 把子元素的原生滚动条整条隐藏（不占槽位，内容按完整宽度排版）；
  * 2. 在右侧浮一条自绘滑块，只在指针移进滚动区、滚动进行中或拖动时出现；
  * 3. 滚到底（提前 loadMargin 像素）时发 load-more，要不要续页由调用方决定。
  */
@@ -313,18 +313,23 @@ onBeforeUnmount(() => {
 
 <style>
 /* 滑块的定位/尺寸已经走工具类；原生滚动条的伪元素只能留在这里。
- * 10px 槽位和 z-index 20（低于队列抽屉的 25）由模板上的 w-2.5 / z-20 保证。 */
-/* 原生滚动条保留 10px 槽位（内容宽度和改造前一致），整条透明；
- * 自绘滑块浮在同一位置。只作用在 ScrollArea 的直接子元素上，不碰嵌套滚动区。 */
+ * 自绘轨道的 10px 宽度和 z-index 20（低于队列抽屉的 25）由模板上的 w-2.5 / z-20 保证。 */
+/* 原生滚动条整条隐藏、width/height 归零：滚动条不再占槽位，内容按完整宽度排版，
+ * 左右留白对称；实际能滚的仍是这个元素，自绘滑块浮在右缘。
+ * 只作用在 ScrollArea 的直接子元素上，不碰嵌套滚动区。 */
 .scroll-area > :not(.sa-rail) {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
 }
 
+.scroll-area > .sa-host {
+  scrollbar-width: none;
+}
+
 .scroll-area > .sa-host::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 0;
+  height: 0;
 }
 
 .scroll-area > .sa-host::-webkit-scrollbar-track,
