@@ -37,6 +37,8 @@ import {
   setVolume,
   toggleLyrics,
   toggleQueue,
+  volumeDown,
+  volumeUp,
 } from "./player/queue";
 import {
   current,
@@ -190,6 +192,8 @@ export function usePlayer() {
     stopPlayback,
     seek,
     setVolume,
+    volumeUp,
+    volumeDown,
     setQuality,
     cycleMode,
     toggleQueue,

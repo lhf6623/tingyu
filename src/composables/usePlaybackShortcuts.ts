@@ -4,7 +4,7 @@ import { useShortcuts, type ShortcutAction } from "../stores/useShortcuts";
 import { useTauriEvent } from "./useTauriEvent";
 
 /**
- * 快捷键与托盘菜单的「播放控制」接线。
+ * 快捷键与托盘菜单的「播放控制」接线（含音量调节）。
  *
  * 只在主界面（已登录）挂载：没有会话就没有这层接线，看不见的播放器不会被驱动。
  * 应用内 keydown、全局快捷键回调、托盘事件都汇到同一个 run()，
@@ -25,6 +25,12 @@ export function usePlaybackShortcuts() {
         break;
       case "previous":
         player.previous();
+        break;
+      case "volumeUp":
+        player.volumeUp();
+        break;
+      case "volumeDown":
+        player.volumeDown();
         break;
     }
   }

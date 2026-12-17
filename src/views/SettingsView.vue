@@ -586,7 +586,7 @@ onMounted(() => void refreshCache());
             </div>
 
             <p class="mt-2 text-xs leading-[1.7] text-faint">
-              Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。侧栏开关不参与全局注册。
+              Esc 取消录制，Delete 清除键位；「全局」打开后窗口未聚焦也生效。音量每次调整 5%，侧栏开关不参与全局注册。
             </p>
           </div>
         </div>

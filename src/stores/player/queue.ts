@@ -159,6 +159,24 @@ export function setVolume(value: number): void {
   scheduleSave();
 }
 
+/** 每次增大 / 减小音量的百分点数，与设置页说明一致。 */
+const VOLUME_STEP_PERCENT = 5;
+
+function nudgeVolume(direction: 1 | -1): void {
+  // 按整数百分比计算再写回，避免浮点误差累加（0.8 + 0.05 -> 0.8500000000000001）。
+  const nextPercent = Math.round(state.volume * 100) + direction * VOLUME_STEP_PERCENT;
+  setVolume(nextPercent / 100);
+}
+
+/** 快捷键调节音量的唯一入口：每次 5%，由 setVolume 夹在 0–100% 并通知后端。 */
+export function volumeUp(): void {
+  nudgeVolume(1);
+}
+
+export function volumeDown(): void {
+  nudgeVolume(-1);
+}
+
 export function setQuality(quality: "standard" | "lossless"): void {
   state.quality = quality;
   scheduleSave();

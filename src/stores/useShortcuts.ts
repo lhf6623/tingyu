@@ -14,15 +14,23 @@ import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
  * 窗口捕获监听接管按键并 stopPropagation，usePlaybackShortcuts 见到 recording
  * 标志也会让路，双保险避免录制时误触发播放。
  */
-export type ShortcutAction = "toggle" | "next" | "previous";
+export type ShortcutAction = "toggle" | "next" | "previous" | "volumeUp" | "volumeDown";
 
 /** 设置页展示顺序与文案。 */
-export const SHORTCUT_ORDER: ShortcutAction[] = ["toggle", "next", "previous"];
+export const SHORTCUT_ORDER: ShortcutAction[] = [
+  "toggle",
+  "next",
+  "previous",
+  "volumeUp",
+  "volumeDown",
+];
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   toggle: "播放 / 暂停",
   next: "下一首",
   previous: "上一首",
+  volumeUp: "增大音量",
+  volumeDown: "减小音量",
 };
 
 /** 空串表示该动作未绑定快捷键。三键组合（Ctrl+Alt+…）比两键更不容易被别的软件占用。 */
@@ -30,6 +38,8 @@ export const DEFAULT_BINDINGS: Record<ShortcutAction, string> = {
   toggle: "Ctrl+Alt+Space",
   next: "Ctrl+Alt+ArrowRight",
   previous: "Ctrl+Alt+ArrowLeft",
+  volumeUp: "Ctrl+Alt+ArrowUp",
+  volumeDown: "Ctrl+Alt+ArrowDown",
 };
 
 const APP_STORAGE_KEY = "tingyu.shortcuts";
@@ -101,14 +111,24 @@ function loadMap(storageKey: string, defaults: Record<ShortcutAction, string>) {
   const base = { ...defaults };
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw) as Partial<Record<ShortcutAction, unknown>>;
-    for (const action of SHORTCUT_ORDER) {
-      const value = parsed[action];
-      if (typeof value === "string") base[action] = value;
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<ShortcutAction, unknown>>;
+      for (const action of SHORTCUT_ORDER) {
+        const value = parsed[action];
+        if (typeof value === "string") base[action] = value;
+      }
     }
   } catch {
     // 存档坏了就整体回落默认，不阻塞启动。
+  }
+  // 新增动作的默认键位可能恰好是旧存档里用户已经配给别的动作的组合。
+  // 同键位只保留先出现的动作，后来者置空，避免一次按键触发两个动作或重复注册全局键。
+  const assigned = new Set<string>();
+  for (const action of SHORTCUT_ORDER) {
+    const combo = base[action];
+    if (!combo) continue;
+    if (assigned.has(combo)) base[action] = "";
+    else assigned.add(combo);
   }
   return base;
 }
