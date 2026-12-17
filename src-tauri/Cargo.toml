@@ -31,6 +31,10 @@ tauri-plugin-window-state = "2.5.1"
 # 主播放引擎：音源与 Now Playing 同进程，控制中心的按钮集 / 封面 / 队列信息才归我们。
 rodio = "0.23.0"
 stream-download = { version = "0.25.2", features = ["reqwest-rustls"] }
+# 只为了打开 cpal 的 realtime feature（Cargo 会按同一版本合并 feature）：
+# WASAPI 的输出线程会提升到 MMCSS / 实时优先级，高负载下才不会被普通任务挤掉。
+# rodio 自己没有暴露这个 feature，所以这里显式依赖同版本的 cpal。
+cpal = { version = "0.18.2", features = ["realtime"] }
 tauri-plugin-global-shortcut = "2.4.1"
 
 # 系统媒体控制：MPNowPlayingInfoCenter 与 MPRemoteCommandCenter 全部由原生持有，

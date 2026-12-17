@@ -36,6 +36,7 @@ src-tauri/src/
   state.rs       state.json + 歌词缓存
   commands.rs    业务命令 26 个（账号 / 收藏 / 列表 / 搜索 / 歌词 / 封面 / 状态）+ AppState
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（10 个命令）
+  prefetch.rs    播放预解码缓冲：独立解码线程 + 8 秒 PCM 队列，高负载下保护声卡回调不欠载
   media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
   pointer.rs     未聚焦时的指针位置补丁：迷你条 / 歌词页的 hover（macOS / Windows 都需要）
 src/

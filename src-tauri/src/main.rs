@@ -10,6 +10,7 @@ mod lyrics;
 mod media;
 mod parse;
 mod pointer;
+mod prefetch;
 mod player;
 mod state;
 mod store;

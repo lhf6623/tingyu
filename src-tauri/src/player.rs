@@ -16,6 +16,8 @@
 //!
 //! 状态所有权：队列 / 播放模式 / 音质 / 音量 / 歌词 / 历史上报在前端；这里只持有音频设备、
 //! Player、播放时钟和当前曲目元数据。前端是唯一编排者，系统媒体命令也由它统一分发回来。
+//! 解码已从声卡回调里拆到 `prefetch.rs` 的生产者线程，队列里是提前解好的 PCM；
+//! cpal 的 realtime feature 再把声卡回调本身提到 MMCSS 优先级。
 
 use std::io::{Read, Seek};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -32,6 +34,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::media::{self, NowPlaying};
 use crate::parse::Track;
+use crate::prefetch::PcmPrefetch;
 
 /// 前端时钟的推送间隔。歌词按秒对齐，250ms 足够；系统控制条不靠它推进。
 const TICK: Duration = Duration::from_millis(250);
@@ -169,6 +172,9 @@ trait AudioSource: Read + Seek {}
 impl<T: Read + Seek> AudioSource for T {}
 type BoxedSource = Box<dyn AudioSource + Send + Sync>;
 
+/// 预解码包裹后的可 seek 音源。生产者在独立线程里持有 `Decoder` 并往内存队列填 PCM。
+type PreparedSource = PcmPrefetch<rodio::Decoder<BoxedSource>>;
+
 /// 已经建好解码器的曲目，由 `spawn_blocking` 产出，交给音频线程 append。
 struct Prepared {
     seq: u64,
@@ -177,7 +183,7 @@ struct Prepared {
     queue_count: u64,
     volume: f32,
     duration: Option<f64>,
-    decoder: rodio::Decoder<BoxedSource>,
+    source: PreparedSource,
 }
 
 /// 音频线程里保存的当前曲目，用来在状态变化时重设 nowPlayingInfo。
@@ -290,12 +296,12 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                         queue_count,
                         volume,
                         duration,
-                        decoder,
+                        source,
                     } = prepared;
                     drop(player.take());
                     let next = rodio::Player::connect_new(output.mixer());
                     next.set_volume(volume);
-                    next.append(decoder);
+                    next.append(source);
                     player = Some(next);
                     current = Some(Current {
                         track,
@@ -504,6 +510,10 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
         .await
         .map_err(|error| format!("打开音频流失败：{error}"))?;
     let byte_len = reader.content_length();
+    // 这个 token 归 StreamDownload 的下载任务管；切歌时解码线程可能正卡在等数据上，
+    // 取消它会把 reader.wait_for_position 叫醒，生产者线程才能立刻退出并释放临时文件。
+    let download_token = reader.cancellation_token();
+    let cancel_download = Box::new(move || download_token.cancel());
     let source: BoxedSource = Box::new(reader);
 
     let seq = req.seq;
@@ -529,6 +539,9 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
             .total_duration()
             .map(|value| value.as_secs_f64())
             .or(hint);
+        // 在 spawn_blocking 里创建生产者并等首段 PCM；不占 tokio worker，也不占音频控制线程。
+        let source = PcmPrefetch::new(decoder, Some(cancel_download));
+        source.wait_prefill();
         Ok(Prepared {
             seq,
             track,
@@ -536,7 +549,7 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
             queue_count,
             volume,
             duration,
-            decoder,
+            source,
         })
     })
     .await
