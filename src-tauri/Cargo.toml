@@ -3,46 +3,46 @@ name = "tingyu"
 version = "0.2.7"
 description = "听屿 · 极简桌面音乐播放器（非官方）"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.95"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
 # devtools：设置页的「打开控制台」走 open_devtools，release 构建默认没有这个能力，必须显式开。
-tauri = { version = "2", features = ["tray-icon", "image-png", "devtools"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+tauri = { version = "2.13.1", features = ["tray-icon", "image-png", "devtools"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 # 封面主色调：Rust 侧下载原图后解码。封面 CDN 有跨域限制，前端 canvas 读不到像素。
 # tauri 的 image-png 只带了 png，这里补 jpeg / webp（华为与 tingmall 的实际封面格式）。
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # stream：边下边解音频需要拿响应体分块，不能只 await 整段 bytes。
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "stream"] }
-tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "form", "query", "rustls", "gzip", "stream"] }
+tokio = { version = "1.54.2", features = ["sync", "time", "macros", "rt"] }
 # 发现页要并发打 4 个歌单搜索 + 6 个歌手详情，串行会拖到 3 秒以上。
-futures = "0.3"
-sha2 = "0.10"
-base64 = "0.22"
-rand = "0.8"
-url = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native"] }
-tauri-plugin-window-state = "2"
+futures = "0.3.34"
+sha2 = "0.11.3"
+base64 = "0.23.1"
+rand = "0.10.5"
+url = "2.5.9"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
+tauri-plugin-window-state = "2.5.1"
 # 主播放引擎：音源与 Now Playing 同进程，控制中心的按钮集 / 封面 / 队列信息才归我们。
-rodio = "0.21.1"
-stream-download = { version = "0.15.1", features = ["reqwest-rustls"] }
-tauri-plugin-global-shortcut = "2.0.0-rc.2"
+rodio = "0.23.0"
+stream-download = { version = "0.25.2", features = ["reqwest-rustls"] }
+tauri-plugin-global-shortcut = "2.4.1"
 
 # 系统媒体控制：MPNowPlayingInfoCenter 与 MPRemoteCommandCenter 全部由原生持有，
 # 前端不碰 mediaSession。objc2 / block2 已经是 tauri 的传递依赖。
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-block2 = "0.6"
+objc2 = "0.6.5"
+block2 = "0.6.2"
 objc2-foundation = "0.3.2"
 # 启动静默探测时需要临时关闭钥匙串的系统授权框（SecKeychain::disable_user_interaction）；
 # 保存时用 SecItemUpdate 直接改数据，避免 keyring 先 find 旧条目而触发授权框。
-security-framework = "3"
-core-foundation = "0.10"
+security-framework = "3.7.0"
+core-foundation = "0.10.1"
 
 [profile.release]
 codegen-units = 1
@@ -50,4 +50,3 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
-

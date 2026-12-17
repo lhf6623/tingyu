@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import UnoCSS from "@unocss/vite";
-import pkg from "./package.json";
+import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
   plugins: [UnoCSS(), vue()],
@@ -15,7 +15,6 @@ export default defineConfig({
   },
   build: {
     target: "chrome105",
-    minify: "esbuild",
     sourcemap: false,
   },
 });

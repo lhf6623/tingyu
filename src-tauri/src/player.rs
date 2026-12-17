@@ -9,13 +9,13 @@
 //!   阻塞的（等首字节 + format probe），必须放进 `spawn_blocking`，否则互相等死不出声。
 //! - `Decoder::builder().with_seekable(true).with_byte_len(...)`：缺 byte_len 会被判定成
 //!   「不可 seek」，控制中心的进度条拖不动。
-//! - 音频设备只能在专用线程里创建并常驻，用 channel 投命令（`OutputStream` 不能跨线程移动）。
+//! - 音频设备只能在专用线程里创建并常驻，用 channel 投命令（`MixerDeviceSink` 不能跨线程移动）。
 //! - 切歌一律重新打开素材：`Decoder` 拿走 source 的所有权，缓存一个用过的 source 播不出来。
 //! - nowPlayingInfo 靠 elapsed + rate 让系统自己推算，只在换歌 / 播放 / 暂停 / seek 时重设；
 //!   每 500ms 推一次会经 XPC 传大对象，把封面挤掉。
 //!
 //! 状态所有权：队列 / 播放模式 / 音质 / 音量 / 歌词 / 历史上报在前端；这里只持有音频设备、
-//! Sink、播放时钟和当前曲目元数据。前端是唯一编排者，系统媒体命令也由它统一分发回来。
+//! Player、播放时钟和当前曲目元数据。前端是唯一编排者，系统媒体命令也由它统一分发回来。
 
 use std::io::{Read, Seek};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,7 +35,7 @@ use crate::parse::Track;
 
 /// 前端时钟的推送间隔。歌词按秒对齐，250ms 足够；系统控制条不靠它推进。
 const TICK: Duration = Duration::from_millis(250);
-/// 开播后这段时间内不判断「播完」，避免首播尚未产出数据时 `sink.empty()` 误报。
+/// 开播后这段时间内不判断「播完」，避免首播尚未产出数据时 `player.empty()` 误报。
 const MIN_PLAY: Duration = Duration::from_millis(800);
 /// 至少真的播出半秒才允许判 ended，挡住流中断被当成「播完」而自动跳下一首。
 const MIN_POSITION: f64 = 0.5;
@@ -253,17 +253,17 @@ fn now_playing(cur: &Current, position: f64, playing: bool) -> NowPlaying {
     }
 }
 
-/// 音频设备线程：唯一持有 `OutputStream` 与 `Sink` 的地方。
+/// 音频设备线程：唯一持有 `MixerDeviceSink` 与 `Player` 的地方。
 fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
-    let stream = match rodio::OutputStreamBuilder::open_default_stream() {
-        Ok(stream) => stream,
+    let output = match rodio::DeviceSinkBuilder::open_default_sink() {
+        Ok(output) => output,
         Err(error) => {
             eprintln!("[player] 打开音频输出失败：{error}");
             return;
         }
     };
 
-    let mut sink: Option<rodio::Sink> = None;
+    let mut player: Option<rodio::Player> = None;
     let mut current: Option<Current> = None;
     let mut started_at: Option<Instant> = None;
     let mut ended_sent = true;
@@ -292,11 +292,11 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                         duration,
                         decoder,
                     } = prepared;
-                    drop(sink.take());
-                    let next = rodio::Sink::connect_new(stream.mixer());
+                    drop(player.take());
+                    let next = rodio::Player::connect_new(output.mixer());
                     next.set_volume(volume);
                     next.append(decoder);
-                    sink = Some(next);
+                    player = Some(next);
                     current = Some(Current {
                         track,
                         queue_index,
@@ -337,7 +337,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     }
                     // 只暂停、不 drop：把 Now Playing 的进度锚在当前位置，
                     // 等新曲的 Load 到达再整体替换。前端此时也在 buffering，不会发 resume。
-                    if let Some(active) = sink.as_ref() {
+                    if let Some(active) = player.as_ref() {
                         let position = active.get_pos().as_secs_f64();
                         active.pause();
                         media::set_position(&app, position, false);
@@ -354,7 +354,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if !is_current(seq) {
                         continue;
                     }
-                    let Some(active) = sink.as_ref() else { continue };
+                    let Some(active) = player.as_ref() else { continue };
                     let position = active.get_pos().as_secs_f64();
                     // 先给系统一个准确锚点，再暂停；之后系统按 rate=0 自己停住。
                     media::set_position(&app, position, false);
@@ -365,7 +365,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if !is_current(seq) {
                         continue;
                     }
-                    let Some(active) = sink.as_ref() else { continue };
+                    let Some(active) = player.as_ref() else { continue };
                     let position = active.get_pos().as_secs_f64();
                     media::set_position(&app, position, true);
                     active.play();
@@ -375,7 +375,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if !is_current(seq) {
                         continue;
                     }
-                    let Some(active) = sink.as_ref() else { continue };
+                    let Some(active) = player.as_ref() else { continue };
                     let target = seconds.max(0.0);
                     if let Err(error) = active.try_seek(Duration::from_secs_f64(target)) {
                         let _ = app.emit(
@@ -396,7 +396,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if !is_current(seq) {
                         continue;
                     }
-                    drop(sink.take());
+                    drop(player.take());
                     current = None;
                     started_at = None;
                     ended_sent = true;
@@ -423,7 +423,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     );
                 }
                 Command::SetVolume(volume) => {
-                    if let Some(active) = sink.as_ref() {
+                    if let Some(active) = player.as_ref() {
                         active.set_volume(volume);
                     }
                 }
@@ -434,11 +434,11 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if let Some(cur) = current.as_mut() {
                         cur.queue_index = queue_index;
                         cur.queue_count = queue_count;
-                        let position = sink
+                        let position = player
                             .as_ref()
                             .map(|s| s.get_pos().as_secs_f64())
                             .unwrap_or(0.0);
-                        let playing = sink.as_ref().map(|s| !s.is_paused()).unwrap_or(false);
+                        let playing = player.as_ref().map(|s| !s.is_paused()).unwrap_or(false);
                         media::set_track(&app, now_playing(cur, position, playing));
                     }
                 }
@@ -446,7 +446,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
         }
 
         // 唯一时钟源：只推给前端，不碰 nowPlayingInfo（系统按 elapsed + rate 自己推算）。
-        let Some(active) = sink.as_ref() else {
+        let Some(active) = player.as_ref() else {
             continue;
         };
         let position = active.get_pos().as_secs_f64();
