@@ -22,7 +22,7 @@
 use std::io::{Read, Seek};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -32,12 +32,15 @@ use stream_download::storage::temp::TempStorageProvider;
 use stream_download::{Settings, StreamDownload};
 use tauri::{AppHandle, Emitter};
 
+use crate::audio_log;
 use crate::media::{self, NowPlaying};
 use crate::parse::Track;
-use crate::prefetch::PcmPrefetch;
+use crate::prefetch::{PcmMetrics, PcmPrefetch};
 
 /// 前端时钟的推送间隔。歌词按秒对齐，250ms 足够；系统控制条不靠它推进。
 const TICK: Duration = Duration::from_millis(250);
+/// 播放中每隔这段时间往诊断日志写一次缓冲健康状态（用户报告卡顿时间后用来对照）。
+const STATUS_LOG_INTERVAL: Duration = Duration::from_secs(10);
 /// 开播后这段时间内不判断「播完」，避免首播尚未产出数据时 `player.empty()` 误报。
 const MIN_PLAY: Duration = Duration::from_millis(800);
 /// 至少真的播出半秒才允许判 ended，挡住流中断被当成「播完」而自动跳下一首。
@@ -184,6 +187,7 @@ struct Prepared {
     volume: f32,
     duration: Option<f64>,
     source: PreparedSource,
+    metrics: Arc<PcmMetrics>,
 }
 
 /// 音频线程里保存的当前曲目，用来在状态变化时重设 nowPlayingInfo。
@@ -261,19 +265,34 @@ fn now_playing(cur: &Current, position: f64, playing: bool) -> NowPlaying {
 
 /// 音频设备线程：唯一持有 `MixerDeviceSink` 与 `Player` 的地方。
 fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
-    let output = match rodio::DeviceSinkBuilder::open_default_sink() {
+    let output = match open_output() {
         Ok(output) => output,
         Err(error) => {
-            eprintln!("[player] 打开音频输出失败：{error}");
+            audio_log::line("audio", format_args!("打开音频输出失败：{error}"));
             return;
         }
     };
+    {
+        let config = output.config();
+        audio_log::line(
+            "audio",
+            format_args!(
+                "输出设备已打开：rate={} ch={} buffer={:?} format={:?}",
+                config.sample_rate(),
+                config.channel_count(),
+                config.buffer_size(),
+                config.sample_format()
+            ),
+        );
+    }
 
     let mut player: Option<rodio::Player> = None;
     let mut current: Option<Current> = None;
+    let mut current_metrics: Option<Arc<PcmMetrics>> = None;
     let mut started_at: Option<Instant> = None;
     let mut ended_sent = true;
     let mut last_tick = Instant::now();
+    let mut last_status = Instant::now();
 
     loop {
         let command = match rx.recv_timeout(TICK) {
@@ -297,12 +316,22 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                         volume,
                         duration,
                         source,
+                        metrics,
                     } = prepared;
+                    audio_log::line(
+                        "player",
+                        format_args!(
+                            "load 生效 seq={} track={:?} id={} queue={} duration={:?} volume={:.2}",
+                            seq, track.title, track.id, queue_index, duration, volume
+                        ),
+                    );
                     drop(player.take());
                     let next = rodio::Player::connect_new(output.mixer());
                     next.set_volume(volume);
                     next.append(source);
                     player = Some(next);
+                    current_metrics = Some(metrics);
+                    last_status = Instant::now();
                     current = Some(Current {
                         track,
                         queue_index,
@@ -346,6 +375,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     if let Some(active) = player.as_ref() {
                         let position = active.get_pos().as_secs_f64();
                         active.pause();
+                        audio_log::line(
+                            "player",
+                            format_args!("interrupt seq={seq} 旧曲暂停于 {position:.3}s"),
+                        );
                         media::set_position(&app, position, false);
                         update_snapshot(|snapshot| {
                             snapshot.position = position;
@@ -365,6 +398,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     // 先给系统一个准确锚点，再暂停；之后系统按 rate=0 自己停住。
                     media::set_position(&app, position, false);
                     active.pause();
+                    audio_log::line(
+                        "player",
+                        format_args!("pause seq={seq} pos={position:.3}s"),
+                    );
                     emit_tick(&app, seq, position, current.as_ref(), false);
                 }
                 Command::Resume(seq) => {
@@ -375,6 +412,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     let position = active.get_pos().as_secs_f64();
                     media::set_position(&app, position, true);
                     active.play();
+                    audio_log::line(
+                        "player",
+                        format_args!("resume seq={seq} pos={position:.3}s"),
+                    );
                     emit_tick(&app, seq, position, current.as_ref(), true);
                 }
                 Command::Seek(seq, seconds) => {
@@ -384,6 +425,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     let Some(active) = player.as_ref() else { continue };
                     let target = seconds.max(0.0);
                     if let Err(error) = active.try_seek(Duration::from_secs_f64(target)) {
+                        audio_log::line(
+                            "player",
+                            format_args!("seek 失败 seq={seq} target={target:.3}s error={error}"),
+                        );
                         let _ = app.emit(
                             EVENT_ERROR,
                             ErrorEvent {
@@ -395,6 +440,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     }
                     let position = active.get_pos().as_secs_f64();
                     let playing = !active.is_paused();
+                    audio_log::line(
+                        "player",
+                        format_args!("seek seq={seq} target={target:.3}s -> {position:.3}s"),
+                    );
                     media::set_position(&app, position, playing);
                     emit_tick(&app, seq, position, current.as_ref(), playing);
                 }
@@ -404,8 +453,10 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
                     }
                     drop(player.take());
                     current = None;
+                    current_metrics = None;
                     started_at = None;
                     ended_sent = true;
+                    audio_log::line("player", format_args!("stop seq={seq}"));
                     media::clear_info(&app);
                     publish_snapshot(
                         &app,
@@ -453,6 +504,7 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
 
         // 唯一时钟源：只推给前端，不碰 nowPlayingInfo（系统按 elapsed + rate 自己推算）。
         let Some(active) = player.as_ref() else {
+            current_metrics = None;
             continue;
         };
         let position = active.get_pos().as_secs_f64();
@@ -465,6 +517,27 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
             emit_tick(&app, seq, position, current.as_ref(), playing);
         }
 
+        if playing && last_status.elapsed() >= STATUS_LOG_INTERVAL {
+            last_status = Instant::now();
+            if let Some(metrics) = current_metrics.as_ref() {
+                let status = metrics.snapshot();
+                audio_log::line(
+                    "player",
+                    format_args!(
+                        "状态 seq={} pos={:.2}s buffered={}ms/{}ms chunks={}/{} underrun_episodes={} underrun_samples={}",
+                        seq,
+                        position,
+                        metrics.buffered_ms(),
+                        metrics.capacity_ms(),
+                        status.produced_chunks,
+                        status.consumed_chunks,
+                        status.underrun_episodes,
+                        status.underrun_samples
+                    ),
+                );
+            }
+        }
+
         if !ended_sent
             && playing
             && position >= MIN_POSITION
@@ -474,7 +547,31 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
             && active.empty()
         {
             ended_sent = true;
+            audio_log::line(
+                "player",
+                format_args!("曲目播完 seq={seq} pos={position:.2}s"),
+            );
             let _ = app.emit(EVENT_ENDED, EndedEvent { seq });
+        }
+    }
+    audio_log::line("player", format_args!("音频控制线程退出"));
+}
+
+/// 打开默认输出；把 cpal 回调里的流错误也写进诊断日志（默认回调只 eprintln，发布版看不到）。
+fn open_output() -> Result<rodio::MixerDeviceSink, String> {
+    let builder = rodio::DeviceSinkBuilder::from_default_device()
+        .map_err(|error| error.to_string())?
+        .with_error_callback(|error| {
+            audio_log::line("cpal", format_args!("输出流错误：{error}"));
+        });
+    match builder.open_stream() {
+        Ok(output) => Ok(output),
+        Err(error) => {
+            audio_log::line(
+                "audio",
+                format_args!("默认设备打开失败：{error}，尝试回退到其他可用设备"),
+            );
+            rodio::DeviceSinkBuilder::open_default_sink().map_err(|fallback| fallback.to_string())
         }
     }
 }
@@ -510,6 +607,10 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
         .await
         .map_err(|error| format!("打开音频流失败：{error}"))?;
     let byte_len = reader.content_length();
+    audio_log::line(
+        "player",
+        format_args!("seq={} 取流成功：bytes={:?}", req.seq, byte_len),
+    );
     // 这个 token 归 StreamDownload 的下载任务管；切歌时解码线程可能正卡在等数据上，
     // 取消它会把 reader.wait_for_position 叫醒，生产者线程才能立刻退出并释放临时文件。
     let download_token = reader.cancellation_token();
@@ -539,9 +640,30 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
             .total_duration()
             .map(|value| value.as_secs_f64())
             .or(hint);
+        audio_log::line(
+            "player",
+            format_args!(
+                "seq={seq} 解码器就绪：rate={} ch={} duration={:?} hint={:?}",
+                decoder.sample_rate().get(),
+                decoder.channels().get(),
+                duration,
+                hint
+            ),
+        );
         // 在 spawn_blocking 里创建生产者并等首段 PCM；不占 tokio worker，也不占音频控制线程。
-        let source = PcmPrefetch::new(decoder, Some(cancel_download));
-        source.wait_prefill();
+        let source = PcmPrefetch::new(decoder, Some(cancel_download), seq);
+        let metrics = source.metrics();
+        let prefill_started = Instant::now();
+        let prefilled = source.wait_prefill();
+        audio_log::line(
+            "player",
+            format_args!(
+                "seq={seq} 预填充结束：ready={prefilled} elapsed={:.0}ms buffered={}ms capacity={}ms",
+                prefill_started.elapsed().as_secs_f64() * 1000.0,
+                metrics.buffered_ms(),
+                metrics.capacity_ms()
+            ),
+        );
         Ok(Prepared {
             seq,
             track,
@@ -550,6 +672,7 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
             volume,
             duration,
             source,
+            metrics,
         })
     })
     .await
@@ -560,6 +683,13 @@ async fn prepare(req: &LoadRequest) -> Result<Prepared, String> {
 pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String> {
     claim(req.seq);
     let seq = req.seq;
+    audio_log::line(
+        "player",
+        format_args!(
+            "load 请求 seq={} track={:?} id={} hint={:?}",
+            seq, req.track.title, req.track.id, req.duration_hint
+        ),
+    );
     // 取流要等几百毫秒；先把「要播哪首」广播出去，桌面歌词窗口不用等解码器就位。
     publish_snapshot(
         &app,
@@ -577,6 +707,10 @@ pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String>
     let prepared = match prepare(&req).await {
         Ok(prepared) => prepared,
         Err(error) => {
+            audio_log::line(
+                "player",
+                format_args!("load 失败 seq={seq} error={error}"),
+            );
             update_snapshot(|snapshot| snapshot.buffering = false);
             return Err(error);
         }
@@ -585,8 +719,13 @@ pub async fn player_load(app: AppHandle, req: LoadRequest) -> Result<(), String>
         return Ok(());
     }
     let _ = sender(&app);
-    send(Command::Load(prepared))
-        .map_err(|error| format!("播放引擎不可用：{error}"))?;
+    if let Err(error) = send(Command::Load(prepared)) {
+        audio_log::line(
+            "player",
+            format_args!("load 入队失败 seq={seq} error={error}"),
+        );
+        return Err(format!("播放引擎不可用：{error}"));
+    }
     Ok(())
 }
 

@@ -10,12 +10,15 @@
 
 use std::collections::VecDeque;
 use std::marker::PhantomData;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use rodio::source::SeekError;
 use rodio::{ChannelCount, SampleRate, Source};
+
+use crate::audio_log::{self, HotEvent};
 
 /// 预解码缓冲能装下的音频时长（按解码器原始采样率/声道数计）。
 const BUFFER_SECONDS: usize = 8;
@@ -25,6 +28,66 @@ const CHUNK_SAMPLES: usize = 8192;
 const PREFILL_DURATION: Duration = Duration::from_millis(500);
 /// 等预解码数据的上限：网络太慢时不能无限拖住起播。
 const PREFILL_TIMEOUT: Duration = Duration::from_millis(800);
+
+/// 播放控制线程每隔一段时间来读一次的缓冲健康计数。热路径只做原子更新，不碰文件。
+pub struct PcmMetrics {
+    samples_per_second: usize,
+    capacity: usize,
+    buffered: AtomicUsize,
+    produced_chunks: AtomicU64,
+    consumed_chunks: AtomicU64,
+    underrun_samples: AtomicU64,
+    underrun_episodes: AtomicU64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PcmStatus {
+    pub produced_chunks: u64,
+    pub consumed_chunks: u64,
+    pub underrun_samples: u64,
+    pub underrun_episodes: u64,
+}
+
+impl PcmMetrics {
+    fn new(samples_per_second: usize, capacity: usize) -> Arc<Self> {
+        Arc::new(Self {
+            samples_per_second,
+            capacity,
+            buffered: AtomicUsize::new(0),
+            produced_chunks: AtomicU64::new(0),
+            consumed_chunks: AtomicU64::new(0),
+            underrun_samples: AtomicU64::new(0),
+            underrun_episodes: AtomicU64::new(0),
+        })
+    }
+
+    pub fn buffered_ms(&self) -> u64 {
+        samples_to_ms(
+            self.buffered.load(Ordering::Relaxed) as u64,
+            self.samples_per_second,
+        )
+    }
+
+    pub fn capacity_ms(&self) -> u64 {
+        samples_to_ms(self.capacity as u64, self.samples_per_second)
+    }
+
+    pub fn snapshot(&self) -> PcmStatus {
+        PcmStatus {
+            produced_chunks: self.produced_chunks.load(Ordering::Relaxed),
+            consumed_chunks: self.consumed_chunks.load(Ordering::Relaxed),
+            underrun_samples: self.underrun_samples.load(Ordering::Relaxed),
+            underrun_episodes: self.underrun_episodes.load(Ordering::Relaxed),
+        }
+    }
+}
+
+fn samples_to_ms(samples: u64, samples_per_second: usize) -> u64 {
+    if samples_per_second == 0 {
+        return 0;
+    }
+    (samples as f64 * 1000.0 / samples_per_second as f64).round() as u64
+}
 
 struct Chunk {
     samples: Vec<f32>,
@@ -42,12 +105,11 @@ struct State {
     ended: bool,
     cancelled: bool,
     error: Option<String>,
-    underruns: u64,
-    /// 当前是否正处于一次「队列空、等生产者」的欠载里，用来把日志压到每次欠载只打一行。
-    stalled: bool,
 }
 
 struct Shared {
+    /// 所属加载序号（诊断日志用）。
+    seq: u64,
     state: Mutex<State>,
     /// 生产者等空位、等下一次 seek / 取消；消费者等预填充。
     changed: Condvar,
@@ -70,12 +132,19 @@ impl Shared {
 /// - 队列暂时空了但还没播完时返回 `Some(0.0)` 而不是 `None`，避免一次欠载被误判成播完而自动切歌。
 pub struct PcmPrefetch<S: Source + Send + 'static> {
     shared: Arc<Shared>,
+    seq: u64,
+    metrics: Arc<PcmMetrics>,
     current: Vec<f32>,
     cursor: usize,
     channels: ChannelCount,
     sample_rate: SampleRate,
     total_duration: Option<Duration>,
     prefill_target: usize,
+    /// 本次连续补静音的采样数；0 表示当前没有欠载，用来把一次欠载压成「开始/结束」两条日志。
+    stalled_samples: u64,
+    /// 上一次从队列取块的时刻 / 长度，用来发现声卡回调取样本的间隔异常变长。
+    last_chunk_at: Option<Instant>,
+    last_chunk_len: usize,
     // 保留句柄让线程保持 detached：Drop 时只发取消信号，不 join，免得切歌卡住控制线程。
     _producer: JoinHandle<()>,
     _source: PhantomData<fn() -> S>,
@@ -86,7 +155,8 @@ where
     S: Source + Send + 'static,
 {
     /// `cancel_download` 用来在切歌 / 关窗时立即叫醒可能阻塞在网络读取上的解码线程。
-    pub fn new(source: S, cancel_download: Option<Box<dyn Fn() + Send + Sync>>) -> Self {
+    /// `seq` 只用于诊断日志里把缓冲事件与某一次加载对齐。
+    pub fn new(source: S, cancel_download: Option<Box<dyn Fn() + Send + Sync>>, seq: u64) -> Self {
         let channels = source.channels();
         let sample_rate = source.sample_rate();
         let total_duration = source.total_duration();
@@ -97,8 +167,10 @@ where
         let prefill_target =
             (samples_per_second.saturating_mul(PREFILL_DURATION.as_millis() as usize) / 1000)
                 .max(1);
+        let metrics = PcmMetrics::new(samples_per_second, capacity);
 
         let shared = Arc::new(Shared {
+            seq,
             state: Mutex::new(State {
                 generation: 0,
                 chunks: VecDeque::new(),
@@ -108,30 +180,43 @@ where
                 ended: false,
                 cancelled: false,
                 error: None,
-                underruns: 0,
-                stalled: false,
             }),
             changed: Condvar::new(),
             cancel_download,
         });
 
         let producer_shared = Arc::clone(&shared);
+        let producer_metrics = Arc::clone(&metrics);
         let producer = thread::Builder::new()
             .name(format!("tingyu-prefetch-{}", sample_rate.get()))
-            .spawn(move || produce(producer_shared, source))
+            .spawn(move || produce(producer_shared, source, producer_metrics))
             .expect("无法创建预解码线程");
 
         Self {
             shared,
+            seq,
+            metrics,
             current: Vec::new(),
             cursor: 0,
             channels,
             sample_rate,
             total_duration,
             prefill_target,
+            stalled_samples: 0,
+            last_chunk_at: None,
+            last_chunk_len: 0,
             _producer: producer,
             _source: PhantomData,
         }
+    }
+
+    /// 给播放控制线程 / 日志用的健康计数句柄。
+    pub fn metrics(&self) -> Arc<PcmMetrics> {
+        Arc::clone(&self.metrics)
+    }
+
+    fn samples_per_second(&self) -> usize {
+        self.sample_rate.get() as usize * self.channels.get() as usize
     }
 
     /// 开播前调用：尽量等到有半秒 PCM，最多等 `PREFILL_TIMEOUT`。
@@ -160,7 +245,7 @@ where
 
     #[cfg(test)]
     fn underruns(&self) -> u64 {
-        self.shared.lock().underruns
+        self.metrics.underrun_samples.load(Ordering::Relaxed)
     }
 }
 
@@ -181,8 +266,44 @@ where
             let mut state = self.shared.lock();
             if let Some(chunk) = state.chunks.pop_front() {
                 state.buffered = state.buffered.saturating_sub(chunk.samples.len());
-                state.stalled = false;
+                let buffered = state.buffered;
                 drop(state);
+                self.metrics.consumed_chunks.fetch_add(1, Ordering::Relaxed);
+                self.metrics.buffered.store(buffered, Ordering::Relaxed);
+
+                if self.stalled_samples > 0 {
+                    let zero_samples = self.stalled_samples;
+                    let zero_ms = zero_samples as f64 * 1000.0 / self.samples_per_second() as f64;
+                    let total_samples = self.metrics.underrun_samples.load(Ordering::Relaxed);
+                    audio_log::hot(HotEvent::UnderrunEnd {
+                        seq: self.seq,
+                        zero_samples,
+                        zero_ms,
+                        total_samples,
+                    });
+                    self.stalled_samples = 0;
+                }
+
+                // 正常情况下每消费完一块才来取下一块。若两次取块的间隔明显超过消费这一块
+                // 应花的时间，说明声卡回调线程曾被拖延（或刚发生过暂停 / seek，需要结合时间线判断）。
+                let now = Instant::now();
+                if let Some(previous) = self.last_chunk_at {
+                    let gap = now.saturating_duration_since(previous);
+                    let expected = Duration::from_secs_f64(
+                        self.last_chunk_len as f64 / self.samples_per_second() as f64,
+                    );
+                    if gap > expected * 2 + Duration::from_millis(30) {
+                        audio_log::hot(HotEvent::PullGap {
+                            seq: self.seq,
+                            gap_ms: gap.as_millis() as u64,
+                            expected_ms: expected.as_millis() as u64,
+                            buffered_ms: samples_to_ms(buffered as u64, self.samples_per_second()),
+                        });
+                    }
+                }
+                self.last_chunk_at = Some(now);
+                self.last_chunk_len = chunk.samples.len();
+
                 // 有空位了，叫醒可能在等缓冲的生产者。
                 self.shared.changed.notify_all();
                 self.current = chunk.samples;
@@ -194,14 +315,24 @@ where
                 return None;
             }
 
-            state.underruns = state.underruns.saturating_add(1);
-            let underruns = state.underruns;
-            let buffered = state.buffered;
-            let first_of_stall = !state.stalled;
-            state.stalled = true;
             drop(state);
+            self.metrics
+                .underrun_samples
+                .fetch_add(1, Ordering::Relaxed);
+            let first_of_stall = self.stalled_samples == 0;
+            self.stalled_samples = self.stalled_samples.saturating_add(1);
             if first_of_stall {
-                eprintln!("[player] 预解码缓冲欠载（累计 {underruns} 次），已缓冲 {buffered} 采样，先补静音");
+                let episodes = self
+                    .metrics
+                    .underrun_episodes
+                    .fetch_add(1, Ordering::Relaxed)
+                    + 1;
+                audio_log::hot(HotEvent::UnderrunStart {
+                    seq: self.seq,
+                    buffered_ms: self.metrics.buffered_ms(),
+                    capacity_ms: self.metrics.capacity_ms(),
+                    episodes,
+                });
             }
             // 还没播完，只是解码/下载没跟上：先补静音，保住这次播放。
             return Some(0.0);
@@ -243,6 +374,10 @@ where
         state.error = None;
         self.current.clear();
         self.cursor = 0;
+        self.stalled_samples = 0;
+        self.last_chunk_at = None;
+        self.last_chunk_len = 0;
+        self.metrics.buffered.store(0, Ordering::Relaxed);
         drop(state);
         self.shared.changed.notify_all();
         Ok(())
@@ -260,6 +395,7 @@ where
             state.chunks.clear();
             state.buffered = 0;
         }
+        self.metrics.buffered.store(0, Ordering::Relaxed);
         self.shared.changed.notify_all();
         if let Some(cancel) = &self.shared.cancel_download {
             cancel();
@@ -268,7 +404,7 @@ where
 }
 
 /// 生产者线程：唯一的解码器持有者。所有可能阻塞的事情（等网络、解码、读临时文件）都只发生在这里。
-fn produce<S>(shared: Arc<Shared>, mut source: S)
+fn produce<S>(shared: Arc<Shared>, mut source: S, metrics: Arc<PcmMetrics>)
 where
     S: Source + Send + 'static,
 {
@@ -300,7 +436,10 @@ where
 
         if let Some(pos) = target {
             if let Err(error) = source.try_seek(pos) {
-                eprintln!("[player] 预解码缓冲跳转失败：{error}");
+                audio_log::line(
+                    "prefetch",
+                    format_args!("seq={} 预解码缓冲跳转失败：{error}", shared.seq),
+                );
                 let mut state = shared.lock();
                 if state.generation == generation {
                     state.error = Some(error.to_string());
@@ -338,6 +477,8 @@ where
         }
         state.buffered = state.buffered.saturating_add(samples.len());
         state.chunks.push_back(Chunk { samples });
+        metrics.produced_chunks.fetch_add(1, Ordering::Relaxed);
+        metrics.buffered.store(state.buffered, Ordering::Relaxed);
         drop(state);
         shared.changed.notify_all();
     }
@@ -441,7 +582,7 @@ mod tests {
     #[test]
     fn plays_every_decoded_sample_and_then_ends() {
         let total = 20_000;
-        let mut source = PcmPrefetch::new(CountingSource::new(total), None);
+        let mut source = PcmPrefetch::new(CountingSource::new(total), None, 1);
         // total 小于半秒，wait_prefill 会等到生产者解到结尾、全部进缓冲。
         assert!(source.wait_prefill());
         let samples: Vec<f32> = source.by_ref().collect();
@@ -454,7 +595,7 @@ mod tests {
     #[test]
     fn seek_discards_buffered_audio_and_resumes_at_target() {
         let total = 400_000;
-        let mut source = PcmPrefetch::new(CountingSource::new(total), None);
+        let mut source = PcmPrefetch::new(CountingSource::new(total), None, 2);
         assert!(source.wait_prefill());
 
         // 先取一点旧位置的样本，确保队列和消费者的本地块里都有旧数据。
@@ -472,7 +613,7 @@ mod tests {
     #[test]
     fn underrun_outputs_silence_instead_of_ending_the_track() {
         let gate = Arc::new(Gate::default());
-        let mut source = PcmPrefetch::new(CountingSource::new(10_000).gated(gate.clone()), None);
+        let mut source = PcmPrefetch::new(CountingSource::new(10_000).gated(gate.clone()), None, 3);
 
         // 生产者被门挡住，队列是空的；此时只能补静音，不能返回 None（那会被当成播完而切歌）。
         assert_eq!(source.next(), Some(0.0));
@@ -490,6 +631,7 @@ mod tests {
         let source = PcmPrefetch::new(
             CountingSource::new(10_000),
             Some(Box::new(move || flag.store(true, Ordering::SeqCst))),
+            4,
         );
         drop(source);
         assert!(cancelled.load(Ordering::SeqCst));
@@ -498,7 +640,7 @@ mod tests {
     #[test]
     fn rodio_player_pause_holds_buffer_and_seek_restarts_at_target() {
         let total = 400_000;
-        let source = PcmPrefetch::new(CountingSource::new(total), None);
+        let source = PcmPrefetch::new(CountingSource::new(total), None, 5);
         assert!(source.wait_prefill());
         let (player, mut output) = rodio::Player::new();
         player.append(source);

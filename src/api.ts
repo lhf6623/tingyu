@@ -283,6 +283,9 @@ export const api = {
 
   setCloseToTray: (enabled: boolean) => invoke<void>("set_close_to_tray", { enabled }),
   openDevtools: () => invoke<void>("open_devtools"),
+  /** 音频诊断日志：只记录播放时间线与缓冲状态，用于回溯偶发卡顿。 */
+  openAudioLogFolder: () => invoke<string>("open_audio_log_folder"),
+  markAudioStutter: () => invoke<void>("mark_audio_stutter"),
 
   /** 桌面歌词窗口：按需创建、隐藏而不是销毁，状态由 Rust 持有。 */
   desktopLyricsOpen: () => invoke<DesktopLyricsStatus>("desktop_lyrics_open"),

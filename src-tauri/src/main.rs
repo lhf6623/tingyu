@@ -2,6 +2,7 @@
 
 mod api;
 mod auth;
+mod audio_log;
 mod commands;
 mod cover;
 mod desktop_lyrics;
@@ -226,6 +227,9 @@ fn main() {
             // 两者同进程是控制中心认这份 Now Playing 的前提。
             media::install(app.handle().clone());
 
+            // 音频诊断日志：独立写盘线程；播放链路的事件 / 欠载都由这里落盘，供偶发卡顿后回溯。
+            audio_log::init(app.handle());
+
             // 音频输出设备提前打开，省掉第一次播放时的设备初始化等待。
             player::warmup(app.handle());
 
@@ -256,6 +260,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            audio_log::open_audio_log_folder,
+            audio_log::mark_audio_stutter,
             pointer::start_window_pointer_watch,
             pointer::stop_window_pointer_watch,
             desktop_lyrics_open_settings,

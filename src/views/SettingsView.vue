@@ -159,6 +159,23 @@ async function clearCache() {
   }
 }
 
+async function openAudioLogFolder() {
+  try {
+    await api.openAudioLogFolder();
+  } catch (error) {
+    toast.error(errorText(error));
+  }
+}
+
+async function markAudioStutter() {
+  try {
+    await api.markAudioStutter();
+    toast.info("已把这个时刻记入音频日志");
+  } catch (error) {
+    toast.error(errorText(error));
+  }
+}
+
 onMounted(() => void refreshCache());
 </script>
 
@@ -623,6 +640,25 @@ onMounted(() => void refreshCache());
               </button>
             </div>
             <p class="mt-2 text-xs leading-[1.7] text-faint">重新加载会刷新整个页面；歌词文本按 90 天缓存。</p>
+          </div>
+
+          <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">
+            <h3 class="mb-1.5 text-sm font-medium text-muted">音频诊断</h3>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">刚才卡顿了</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="markAudioStutter">
+                标记卡顿
+              </button>
+            </div>
+            <div class="flex items-center justify-between py-2">
+              <span class="text-base">音频诊断日志</span>
+              <button class="rounded-sm bg-panel px-[13px] py-1 text-sm text-muted hover:text-ink" @click="openAudioLogFolder">
+                打开日志目录
+              </button>
+            </div>
+            <p class="mt-2 text-xs leading-[1.7] text-faint">
+              听到卡顿时点「标记卡顿」，再把日志目录里的 audio.log / audio.old.log 发给开发者。日志只记录播放时间线与缓冲状态，不含登录凭据或音频地址。
+            </p>
           </div>
 
           <div class="mb-3.5 rounded-lg bg-surface px-4.5 pb-4 pt-3.5">

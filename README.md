@@ -24,7 +24,7 @@
 
 ```
 src-tauri/src/
-  main.rs        入口、插件注册、托盘、45 个命令注册
+  main.rs        入口、插件注册、托盘、47 个命令注册
   auth.rs        PKCE、state 校验、Digest 头、回调判定
   api.rs         上游接口（账号 2 个、业务 14 个、资源下载 2 个）
   cover.rs       封面主色提取（Rust 取色 + URL 缓存）
@@ -37,6 +37,7 @@ src-tauri/src/
   commands.rs    业务命令 26 个（账号 / 收藏 / 列表 / 搜索 / 歌词 / 封面 / 状态）+ AppState
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（10 个命令）
   prefetch.rs    播放预解码缓冲：独立解码线程 + 8 秒 PCM 队列，高负载下保护声卡回调不欠载
+  audio_log.rs   音频诊断日志：异步写盘、欠载 / 取块间隔事件、2MB 轮转，供偶发卡顿回溯
   media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
   pointer.rs     未聚焦时的指针位置补丁：迷你条 / 歌词页的 hover（macOS / Windows 都需要）
 src/
@@ -161,6 +162,7 @@ pnpm icons                # 由 icons/app-icon.svg 重新生成应用 / 托盘�
 | 窗口尺寸 / 位置 | 插件 `tauri-plugin-window-state` | 退出时落盘，启动时恢复 |
 | 桌面歌词窗位置 / 尺寸 | `%APPDATA%\com.hf.music.desktop\desktop-lyrics.json` | 逻辑坐标；关闭或退出时写入。启动不自动弹出，首次打开横向在底部居中、竖向在右侧居中 |
 | 桌面歌词外观 | `%APPDATA%\com.hf.music.desktop\desktop-lyrics-settings.json` | 展示方向 / 展示模式 / 字体族 / 字号 / 字体色 / 背景色 / 背景不透明度 / 翻译；设置页改动 160ms 防抖写入并广播给歌词窗 |
+| 音频诊断日志 | `%LOCALAPPDATA%\com.hf.music.desktop\logs\audio.log`（旧一份为 `audio.old.log`） | 自动记录加载 / 暂停 / 恢复 / seek / 播完、缓冲欠载起止、取块间隔异常和每 10 秒的缓冲健康状态；每份 2MB 轮转。不含登录凭据、音频直链或歌词正文。设置 → 音频诊断可「标记卡顿」或打开日志目录 |
 
 读取时统一做边界收敛：音量夹到 0–1、未知播放模式退回列表循环、越界 cursor 拉回、缺 id 或标题的曲目丢弃、队列截断到 500 首。这些行为由 `state.rs` 的 6 个单元测试覆盖（`pnpm test`）。
 
