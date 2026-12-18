@@ -38,7 +38,7 @@ src-tauri/src/
   player.rs      主播放引擎：rodio 出声 + 播放时钟事件（10 个命令）
   prefetch.rs    播放预解码缓冲：独立解码线程 + 8 秒 PCM 队列，高负载下保护声卡回调不欠载
   audio_log.rs   音频诊断日志：异步写盘、欠载 / 取块间隔事件、2MB 轮转，供偶发卡顿回溯
-  media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand（Windows 空实现）
+  media.rs       系统媒体控制：macOS Now Playing + 6 个 RemoteCommand；Windows 任务栏标题（当前曲）与播放 / 暂停叠加角标
   pointer.rs     未聚焦时的指针位置补丁：迷你条 / 歌词页的 hover（macOS / Windows 都需要）
 src/
   main.ts        入口分流：主窗口挂路由 / 播放器，歌词窗只挂歌词视图
@@ -80,6 +80,8 @@ pnpm icons                # 由 icons/app-icon.svg 重新生成应用 / 托盘�
 ```
 
 图标只有一个源文件 `src-tauri/icons/app-icon.svg`：`pnpm icons` 生成桌面端整套图标，并把 32px 那张复制成托盘用的 `tray.png`，任务栏和托盘永远同一张图。
+播放 / 暂停的任务栏叠加角标另有 `src-tauri/icons/taskbar-play.svg` / `taskbar-pause.svg`，`pnpm icons` 会把它们各出成 32px 的 `taskbar-play.png` / `taskbar-pause.png`，供 Windows 任务栏角标（`SetOverlayIcon`）内嵌使用。
+`app-icon.svg` 的 viewBox 紧贴图形边缘，不留透明边距（任务栏 / 托盘图标只有 16–32px，留白会显得小一号）。Windows 会缓存 exe 图标：换图标后要重新构建、替换正在运行的 exe 并重启应用；如果资源管理器还显示旧图，清掉 `%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db` 再重启资源管理器。`build.rs` 已声明跟踪 `icons/icon.ico`，只改图标也能触发重新嵌入。
 
 需要 Rust 工具链 + Windows 上装 WebView2 运行时。产物在 `src-tauri/target/release/`（裸 exe）与 `src-tauri/target/release/bundle/`（nsis / msi）。
 
@@ -147,6 +149,7 @@ pnpm icons                # 由 icons/app-icon.svg 重新生成应用 / 托盘�
 | 快捷键：播放/暂停、上一首、下一首、增大/减小音量（每次 5%）；可改键位、可勾选全局 | 代码与注册链路完整，全局开关默认开；未逐键实按 |
 | 托盘图标 + 关闭到托盘 + 托盘控制上一首/播放暂停/下一首 | **真机验证通过**（托盘菜单分「显示主窗口 / 显示迷你窗口」两个入口，各自切到对应形态再显示；关闭拦截此前实测） |
 | 自绘标题栏（最小化/最大化/关闭 + 顶部全局搜索） | **真机验证通过**（搜索候选分层；窗口按钮在） |
+| 任务栏标题 + 播放状态角标（Windows） | **真机验证通过**：主窗口标题取当前曲「歌名 - 歌手」，缺歌手省去破折号，停播 / 清空队列恢复「听屿」；播放 / 暂停状态改用应用图标右下角的叠加角标（绿底三角 / 琥珀底双竖条），标题不再带状态文字。 |
 | 媒体键：macOS 控制中心（标题 / 歌手 / 专辑 / 封面 / 进度 / 播放暂停 / 上下一首） | **已实现**（Rust 全量接管 Now Playing + 6 个命令，封面后台预取）；Windows SMTC / Linux MPRIS 未实现 |
 | 迷你播放器 | **真机验证通过**（300×64 胶囊：封面主色 + 模糊封面底；循环模式、收藏、退出、关闭常驻，鼠标移入时歌名 / 艺人原地换成播放 / 上一首 / 下一首；进度贴底可点可拖；Esc 或按钮退出并还原窗口；播放栏与托盘都能进入） |
 | 桌面歌词（独立置顶歌词窗，可锁定 / 鼠标穿透） | **已实现并真机走查**（透明无边框置顶窗，当前句 / 下一句 / 翻译跟随播放；横向（单行 / 双行）/ 竖向（一竖 / 两竖）、字体、字号、字色、背景色 / 透明度可设；锁定后鼠标穿透；关闭后位置与尺寸恢复；播放栏、设置页入口实测，歌词页与托盘入口同链路） |

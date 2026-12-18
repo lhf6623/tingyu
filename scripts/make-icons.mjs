@@ -7,8 +7,10 @@
 //
 // 用法：node scripts/make-icons.mjs
 import { execFileSync } from "node:child_process";
-import { copyFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const cli = require.resolve("@tauri-apps/cli/tauri.js");
@@ -25,3 +27,20 @@ for (const dir of mobile) {
 
 copyFileSync("src-tauri/icons/32x32.png", "src-tauri/icons/tray.png");
 console.log("src-tauri/icons/tray.png ← 32x32.png");
+
+// Windows 任务栏叠加角标（SetOverlayIcon）：播放中 / 已暂停时叠在应用图标右下角。
+// 实际显示只有 16px 左右，只出 32px 单张小图；每张用独立 SVG，免得和整套应用图标混在一起。
+for (const state of ["play", "pause"]) {
+  const out = mkdtempSync(join(tmpdir(), "tingyu-badge-"));
+  try {
+    execFileSync(
+      process.execPath,
+      [cli, "icon", `src-tauri/icons/taskbar-${state}.svg`, "--output", out, "--png", "32"],
+      { stdio: "inherit" },
+    );
+    copyFileSync(join(out, "32x32.png"), `src-tauri/icons/taskbar-${state}.png`);
+    console.log(`src-tauri/icons/taskbar-${state}.png ← taskbar-${state}.svg`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+}

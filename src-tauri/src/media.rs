@@ -1,4 +1,4 @@
-//! macOS 系统媒体控制（控制中心 / 媒体键）的原生实现。
+//! 系统媒体控制（macOS 控制中心 / 媒体键）与 Windows 任务栏状态同步。
 //!
 //! 历史结论（见 .workbuddy/memory/2026-11-29.md）：WKWebView 里的 `<audio>` 出声时，
 //! 控制中心的按钮集 / 封面 / 标题全归 WebKit 的 Now Playing 会话；Rust 旁路注册
@@ -9,8 +9,14 @@
 //! 前端只负责队列编排与界面：不创建 `<audio>`、不碰 `navigator.mediaSession`；
 //! 曲目信息由 player.rs 在换歌 / 播放 / 暂停 / seek / 队列增删时调本模块写入。
 //! 进度靠 elapsed + rate 让系统自推算，绝不每 500ms 重设——XPC 传大对象会把封面挤掉。
+//!
+//! Windows 暂未接入 SMTC；任务栏按钮的悬停提示取窗口标题（当前曲「歌名 - 歌手」），
+//! 播放 / 暂停则用应用图标右下角的叠加角标表示（ITaskbarList3::SetOverlayIcon），
+//! 不依赖系统媒体卡片，也不用状态文字占任务栏按钮的宽度。
 
 use serde::Deserialize;
+use std::sync::Mutex;
+use tauri::Manager;
 
 /// 前端监听的事件名。payload 形如 `{"action":"next"}` / `{"action":"seek","position":42.5}`。
 /// 只被下方 macOS 的 `imp` 模块使用；其他平台编译时不参与，避免 dead_code 误报。
@@ -53,28 +59,110 @@ pub fn install(app: tauri::AppHandle) {
 #[cfg(not(target_os = "macos"))]
 pub fn install(_app: tauri::AppHandle) {}
 
-/// 换歌 / 队列变化时调用：整份重设 nowPlayingInfo。
+/// 无当前曲时的窗口标题，与 tauri.conf.json 的 `app.windows[0].title` 一致。
+const APP_TITLE: &str = "听屿";
+
+/// 任务栏按钮标签（即窗口标题）：当前曲「歌名 - 歌手」；缺歌手时只留歌名，
+/// 没有曲目时退回应用名。播放 / 暂停状态不写进标题，由任务栏角标表示。
+fn window_title_for(info: &NowPlaying) -> String {
+    let title = info.title.trim();
+    if title.is_empty() {
+        return APP_TITLE.to_string();
+    }
+    let artist = info.artist.trim();
+    if artist.is_empty() {
+        title.to_string()
+    } else {
+        format!("{title} - {artist}")
+    }
+}
+
+/// 任务栏状态同步用到的当前曲目。暂停 / 恢复只改 playing、不重发 set_track，
+/// 所以 set_position 要靠这份记录刷新角标。
+static CURRENT_INFO: Mutex<Option<NowPlaying>> = Mutex::new(None);
+
+/// 同步主窗口标题。Windows 任务栏按钮的标签 / 悬停提示取的就是窗口标题；
+/// 只在换歌、暂停 / 恢复、恢复现场、停播时调用，不跟着进度 tick 反复设置。
+fn set_window_title(app: &tauri::AppHandle, title: &str) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if window.title().ok().as_deref() == Some(title) {
+        return;
+    }
+    let _ = window.set_title(title);
+}
+
+/// 更新 Windows 任务栏角标：`Some(true)` 播放中、`Some(false)` 已暂停、`None` 清除。
+/// 其它平台没有 SetOverlayIcon，空实现。
+#[cfg(target_os = "windows")]
+fn set_taskbar_overlay(app: &tauri::AppHandle, playing: Option<bool>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let bytes: &'static [u8] = match playing {
+        Some(true) => include_bytes!("../icons/taskbar-play.png"),
+        Some(false) => include_bytes!("../icons/taskbar-pause.png"),
+        None => {
+            let _ = window.set_overlay_icon(None);
+            return;
+        }
+    };
+    match tauri::image::Image::from_bytes(bytes) {
+        Ok(icon) => {
+            if let Err(error) = window.set_overlay_icon(Some(icon)) {
+                eprintln!("[taskbar] 设置播放状态角标失败：{error}");
+            }
+        }
+        Err(error) => eprintln!("[taskbar] 角标图片解码失败：{error}"),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn set_taskbar_overlay(_app: &tauri::AppHandle, _playing: Option<bool>) {}
+
+/// 换歌 / 队列变化时调用：整份重设 nowPlayingInfo，并同步任务栏上的窗口标题与状态角标。
 pub(crate) fn set_track(app: &tauri::AppHandle, info: NowPlaying) {
+    set_window_title(app, &window_title_for(&info));
+    set_taskbar_overlay(app, Some(info.playing));
+    if let Ok(mut guard) = CURRENT_INFO.lock() {
+        *guard = Some(info.clone());
+    }
     #[cfg(target_os = "macos")]
     imp::apply(app, info);
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, info);
+    let _ = info;
 }
 
 /// 播放 / 暂停 / seek 时给系统一个准确锚点，之后由 elapsed + rate 自己推算进度。
 pub(crate) fn set_position(app: &tauri::AppHandle, position: f64, playing: bool) {
+    // 暂停 / 恢复要换角标；seek 时状态不变，set_window_title 会提前返回。
+    let title = match CURRENT_INFO.lock() {
+        Ok(mut guard) => guard.as_mut().map(|info| {
+            info.playing = playing;
+            window_title_for(info)
+        }),
+        Err(_) => None,
+    };
+    if let Some(title) = title {
+        set_window_title(app, &title);
+        set_taskbar_overlay(app, Some(playing));
+    }
     #[cfg(target_os = "macos")]
     imp::apply_position(app, position, playing);
     #[cfg(not(target_os = "macos"))]
-    let _ = (app, position, playing);
+    let _ = position;
 }
 
 /// 停止 / 清空队列时把系统里的曲目撤掉。
 pub(crate) fn clear_info(app: &tauri::AppHandle) {
+    set_window_title(app, APP_TITLE);
+    set_taskbar_overlay(app, None);
+    if let Ok(mut guard) = CURRENT_INFO.lock() {
+        *guard = None;
+    }
     #[cfg(target_os = "macos")]
     imp::clear(app);
-    #[cfg(not(target_os = "macos"))]
-    let _ = app;
 }
 
 #[cfg(target_os = "macos")]
@@ -472,5 +560,53 @@ mod imp {
         let key = NSString::from_str(key);
         let value = NSNumber::new_f64(value);
         let _: () = msg_send![dict, setObject: &*value, forKey: &*key];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(title: &str, artist: &str, playing: bool) -> NowPlaying {
+        NowPlaying {
+            title: title.to_string(),
+            artist: artist.to_string(),
+            playing,
+            ..NowPlaying::default()
+        }
+    }
+
+    #[test]
+    fn window_title_shows_track_without_status_text() {
+        // 播放 / 暂停靠任务栏角标，不再写进标题。
+        assert_eq!(
+            window_title_for(&track("晴天", "周杰伦", true)),
+            "晴天 - 周杰伦"
+        );
+        assert_eq!(
+            window_title_for(&track("晴天", "周杰伦", false)),
+            "晴天 - 周杰伦"
+        );
+    }
+
+    #[test]
+    fn window_title_omits_missing_artist() {
+        assert_eq!(
+            window_title_for(&track("晴天", "  ", true)),
+            "晴天"
+        );
+    }
+
+    #[test]
+    fn window_title_falls_back_to_app_name_without_track() {
+        assert_eq!(window_title_for(&track("  ", "周杰伦", true)), "听屿");
+    }
+
+    #[test]
+    fn window_title_trims_whitespace() {
+        assert_eq!(
+            window_title_for(&track(" 晴天 ", " 周杰伦 ", true)),
+            "晴天 - 周杰伦"
+        );
     }
 }
