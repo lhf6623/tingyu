@@ -547,10 +547,23 @@ fn run(rx: mpsc::Receiver<Command>, app: AppHandle) {
             && active.empty()
         {
             ended_sent = true;
-            audio_log::line(
-                "player",
-                format_args!("曲目播完 seq={seq} pos={position:.2}s"),
-            );
+            if current_metrics
+                .as_ref()
+                .is_some_and(|metrics| metrics.gave_up())
+            {
+                // 不是真的解到文件末尾，而是连续欠载超时，主动结束让前端自动下一首。
+                audio_log::line(
+                    "player",
+                    format_args!(
+                        "曲目播完 seq={seq} pos={position:.2}s（欠载超时，按结束处理）"
+                    ),
+                );
+            } else {
+                audio_log::line(
+                    "player",
+                    format_args!("曲目播完 seq={seq} pos={position:.2}s"),
+                );
+            }
             let _ = app.emit(EVENT_ENDED, EndedEvent { seq });
         }
     }

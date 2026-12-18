@@ -90,7 +90,12 @@ export const current = computed<Track | null>(() =>
   state.cursor >= 0 && state.cursor < state.queue.length ? state.queue[state.cursor] : null,
 );
 
-export const progress = computed(() => (state.duration > 0 ? state.position / state.duration : 0));
+/** 进度条比例始终夹在 0–1：异常情况下位置越过时长，也不能把填充条和滑块撑出轨道。 */
+export const progress = computed(() => {
+  if (!(state.duration > 0)) return 0;
+  const ratio = state.position / state.duration;
+  return Number.isFinite(ratio) ? Math.min(Math.max(ratio, 0), 1) : 0;
+});
 
 /**
  * 取流态全局只有一份：`state.buffering` 表示「现在有一首在取流」，

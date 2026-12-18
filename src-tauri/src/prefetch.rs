@@ -10,7 +10,7 @@
 
 use std::collections::VecDeque;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -28,6 +28,10 @@ const CHUNK_SAMPLES: usize = 8192;
 const PREFILL_DURATION: Duration = Duration::from_millis(500);
 /// 等预解码数据的上限：网络太慢时不能无限拖住起播。
 const PREFILL_TIMEOUT: Duration = Duration::from_millis(800);
+/// 连续欠载这么久（只累计声卡真正消费掉的静音）仍没有新 PCM 时，结束当前 Source。
+/// 让 rodio 的 `Player::empty()` 生效，控制线程才能发出播完事件并自动下一首。
+/// 这个时间要明显长于 stream-download 的 5 秒重连尝试，别把短暂网络抖动当成播完。
+const GIVE_UP_AFTER_UNDERRUN: Duration = Duration::from_secs(15);
 
 /// 播放控制线程每隔一段时间来读一次的缓冲健康计数。热路径只做原子更新，不碰文件。
 pub struct PcmMetrics {
@@ -38,6 +42,8 @@ pub struct PcmMetrics {
     consumed_chunks: AtomicU64,
     underrun_samples: AtomicU64,
     underrun_episodes: AtomicU64,
+    /// 是否因连续欠载超过上限而主动结束了这一轮 Source（供控制线程区分日志）。
+    gave_up: AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +64,7 @@ impl PcmMetrics {
             consumed_chunks: AtomicU64::new(0),
             underrun_samples: AtomicU64::new(0),
             underrun_episodes: AtomicU64::new(0),
+            gave_up: AtomicBool::new(false),
         })
     }
 
@@ -79,6 +86,10 @@ impl PcmMetrics {
             underrun_samples: self.underrun_samples.load(Ordering::Relaxed),
             underrun_episodes: self.underrun_episodes.load(Ordering::Relaxed),
         }
+    }
+
+    pub fn gave_up(&self) -> bool {
+        self.gave_up.load(Ordering::Relaxed)
     }
 }
 
@@ -315,12 +326,26 @@ where
                 return None;
             }
 
-            drop(state);
             self.metrics
                 .underrun_samples
                 .fetch_add(1, Ordering::Relaxed);
             let first_of_stall = self.stalled_samples == 0;
             self.stalled_samples = self.stalled_samples.saturating_add(1);
+            let give_up_after = (self.samples_per_second() as u64)
+                .saturating_mul(GIVE_UP_AFTER_UNDERRUN.as_secs());
+            if self.stalled_samples >= give_up_after {
+                state.ended = true;
+                self.metrics.gave_up.store(true, Ordering::Relaxed);
+                let stalled_ms = samples_to_ms(self.stalled_samples, self.samples_per_second());
+                drop(state);
+                audio_log::hot(HotEvent::UnderrunGiveUp {
+                    seq: self.seq,
+                    stalled_ms,
+                });
+                self.shared.changed.notify_all();
+                return None;
+            }
+            drop(state);
             if first_of_stall {
                 let episodes = self
                     .metrics
@@ -335,6 +360,7 @@ where
                 });
             }
             // 还没播完，只是解码/下载没跟上：先补静音，保住这次播放。
+            // 若连续补静音超过上限，上面的分支会主动结束，避免时钟无限空转。
             return Some(0.0);
         }
     }
@@ -378,6 +404,7 @@ where
         self.last_chunk_at = None;
         self.last_chunk_len = 0;
         self.metrics.buffered.store(0, Ordering::Relaxed);
+        self.metrics.gave_up.store(false, Ordering::Relaxed);
         drop(state);
         self.shared.changed.notify_all();
         Ok(())
@@ -622,6 +649,47 @@ mod tests {
         gate.open();
         assert!(source.wait_prefill());
         assert_eq!(source.next(), Some(1.0));
+    }
+
+    #[test]
+    fn prolonged_underrun_gives_up_so_the_player_can_advance() {
+        let gate = Arc::new(Gate::default());
+        let mut source = PcmPrefetch::new(CountingSource::new(10_000).gated(gate.clone()), None, 6);
+        let limit = source.samples_per_second() as u64 * GIVE_UP_AFTER_UNDERRUN.as_secs();
+
+        // 尚未到上限时仍按旧策略补静音，不把短暂欠载误判成播完。
+        source.stalled_samples = limit - 2;
+        assert_eq!(source.next(), Some(0.0));
+        assert!(!source.metrics.gave_up());
+
+        // 到达上限才放弃当前 Source：这样 rodio 的 Player::empty() 才会成立，
+        // 控制线程才会发出 player-ended、前端才会自动下一首。
+        assert_eq!(source.next(), None);
+        assert!(source.metrics.gave_up());
+        assert_eq!(source.next(), None, "放弃后应持续视为已结束");
+
+        gate.open();
+        drop(source);
+    }
+
+    #[test]
+    fn rodio_player_becomes_empty_after_prolonged_underrun() {
+        let gate = Arc::new(Gate::default());
+        let mut source = PcmPrefetch::new(CountingSource::new(10_000).gated(gate.clone()), None, 7);
+        source.stalled_samples = source.samples_per_second() as u64 * GIVE_UP_AFTER_UNDERRUN.as_secs() - 8;
+        let (player, mut output) = rodio::Player::new();
+        player.append(source);
+
+        // 真实 Player 经过多层 Source 包装后，最终会在超时后把最后一声 None 传回队列，
+        // 使 sound_count 归零——控制线程的结束判断 active.empty() 才会成立。
+        for _ in 0..10_000 {
+            if player.empty() {
+                break;
+            }
+            let _ = output.next();
+        }
+        assert!(player.empty(), "连续欠载超时后 Player 应报告已播完");
+        gate.open();
     }
 
     #[test]

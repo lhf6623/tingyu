@@ -52,6 +52,11 @@ pub enum HotEvent {
         expected_ms: u64,
         buffered_ms: u64,
     },
+    /// 连续欠载超过上限，消费端决定结束当前 Source、让前端自动下一首。
+    UnderrunGiveUp {
+        seq: u64,
+        stalled_ms: u64,
+    },
 }
 
 enum Item {
@@ -207,6 +212,9 @@ fn render(item: Item, start: Instant) -> String {
             buffered_ms,
         }) => format!(
             "{prefix} [prefetch] seq={seq} 取块间隔变长：gap={gap_ms}ms 预期≈{expected_ms}ms buffered={buffered_ms}ms（暂停/seek 后正常；连续播放中出现说明回调被拖延）"
+        ),
+        Item::Hot(HotEvent::UnderrunGiveUp { seq, stalled_ms }) => format!(
+            "{prefix} [prefetch] seq={seq} 欠载超时：连续补静音 {stalled_ms}ms 仍无新数据，结束本曲并自动下一首"
         ),
     }
 }
